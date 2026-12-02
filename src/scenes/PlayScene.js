@@ -4,6 +4,7 @@ import { createGame, step, inBeam, focus } from '../core/rules.js';
 import { UPGRADES, costOf, configWith } from '../core/upgrades.js';
 import { loadSave, writeSave } from '../platform/storage.js';
 import { Shop } from './shop.js';
+import { unlockAudio, killSound, hitSound, flashSound } from '../platform/audio.js';
 
 const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
 const RES = Math.min(3, window.devicePixelRatio || 1);
@@ -30,7 +31,7 @@ export class PlayScene extends Phaser.Scene {
     this.input.on('pointerdown', (p) => this.onDown(p));
     this.input.on('pointerup', () => { this.hold = false; });
     this.input.on('pointerupoutside', () => { this.hold = false; });
-    this.input.keyboard?.on('keydown-SPACE', () => (this.mode === 'play' ? (this.hold = true) : this.startRun()));
+    this.input.keyboard?.on('keydown-SPACE', () => { unlockAudio(); if (this.mode === 'play') this.hold = true; else this.startRun(); });
     this.input.keyboard?.on('keyup-SPACE', () => { this.hold = false; });
     this.scale.on('resize', () => this.layout());
     this.layout();
@@ -53,6 +54,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   onDown(p) {
+    unlockAudio();
     if (this.mode === 'play') { this.hold = true; return; }
     if (this.time.now < (this.canTapAt || 0)) return;
     const hit = this.shop.hit(p.x, p.y);
@@ -95,13 +97,36 @@ export class PlayScene extends Phaser.Scene {
     const dt = Math.min(deltaMs / 1000, 0.05);
     if (this.mode === 'play') {
       for (const ev of step(this.g, dt, this.hold)) {
-        if (ev.type === 'kill') this.floatText(this.pos(ev.o), `+${ev.coins}`);
-        if (ev.type === 'hit') { this.cameras.main.shake(160, 0.01); this.cameras.main.flash(140, 140, 30, 30); }
-        if (ev.type === 'flash') { this.flashes.push({ t: 0, charge: ev.charge }); this.cameras.main.flash(90, 255, 240, 190); }
+        if (ev.type === 'kill') this.deathFx(ev.o, ev.coins);
+        if (ev.type === 'hit') { this.cameras.main.shake(160, 0.01); this.cameras.main.flash(140, 140, 30, 30); hitSound(); }
+        if (ev.type === 'flash') { this.flashes.push({ t: 0, charge: ev.charge }); this.cameras.main.flash(90, 255, 240, 190); flashSound(ev.charge); }
         if (ev.type === 'over') this.endRun();
       }
     }
     this.draw(dt);
+  }
+
+  /** Destruction d'un ennemi : flash blanc, onde, débris à sa couleur ; galion = morceaux de coque + secousse. */
+  deathFx(o, coins) {
+    const p = this.pos(o), big = o.kind === 'galleon';
+    const col = big ? 0xd9dde4 : 0xd9785a, s = o.size * Math.max(0.8, this.k * 1.6);
+    this.combo = this.time.now - (this.lastKill || 0) < 600 ? (this.combo || 0) + 1 : 0; // série rapide
+    this.lastKill = this.time.now;
+    killSound(big, this.combo);
+    const flash = this.add.circle(p.x, p.y, s * 1.6, 0xffffff, 0.9).setDepth(6);
+    this.tweens.add({ targets: flash, scale: 0.2, alpha: 0, duration: 140, onComplete: () => flash.destroy() });
+    const ring = this.add.circle(p.x, p.y, s).setStrokeStyle(3, 0xfff1b0, 1).setDepth(6);
+    this.tweens.add({ targets: ring, scale: big ? 3.2 : 2.2, alpha: 0, duration: big ? 420 : 280, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    const n = big ? 14 : 8;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = s * (2 + Math.random() * (big ? 3.5 : 2));
+      const shard = big && i % 2 === 0
+        ? this.add.triangle(p.x, p.y, 0, 0, s * 0.7, s * 0.2, s * 0.1, s * 0.6, col).setDepth(6)   // morceau de coque
+        : this.add.circle(p.x, p.y, Math.max(1.5, s * (0.15 + Math.random() * 0.2)), i % 3 ? col : 0xffe27a).setDepth(6); // étincelle
+      this.tweens.add({ targets: shard, x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, angle: (Math.random() - 0.5) * 540, alpha: 0, scale: 0.4, duration: 380 + Math.random() * 300, ease: 'Quad.easeOut', onComplete: () => shard.destroy() });
+    }
+    if (big) this.cameras.main.shake(90, 0.004);
+    this.floatText(p, `+${coins}`);
   }
 
   floatText(p, s) {

@@ -1,0 +1,42 @@
+// Sons synthétisés (WebAudio), aucun fichier. Le son ne démarre qu'après un premier toucher (règle iOS).
+let ctx = null, master = null;
+
+export function unlockAudio() {
+  try {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+  } catch { ctx = null; }
+}
+
+function tone(freq, { type = 'sine', dur = 0.18, vol = 0.3, bend = 0.5, delay = 0 } = {}) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * bend, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+
+function noise(dur = 0.25, vol = 0.25) {
+  if (!ctx) return;
+  const n = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const src = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 900;
+  src.buffer = buf; g.gain.value = vol; src.connect(f).connect(g).connect(master); src.start();
+}
+
+const PENTA = [0, 2, 4, 7, 9];
+/** Destruction : « combo » = rang dans une série rapide de destructions → note plus aiguë. */
+export function killSound(big, combo = 0) {
+  const step = Math.min(combo, 12);
+  const f = 330 * 2 ** ((PENTA[step % 5] + 12 * Math.floor(step / 5)) / 12);
+  tone(f * (big ? 0.75 : 1.2), { type: 'triangle', vol: big ? 0.3 : 0.2, dur: big ? 0.3 : 0.14, bend: 0.45 });
+  if (big) noise(0.35, 0.3);
+}
+export function hitSound() { tone(110, { type: 'sawtooth', vol: 0.25, dur: 0.4, bend: 0.5 }); noise(0.3, 0.25); }
+export function flashSound(charge) { tone(520 + 400 * charge, { type: 'sine', vol: 0.18 + 0.15 * charge, dur: 0.35, bend: 1.8 }); }
