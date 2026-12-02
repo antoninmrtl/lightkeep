@@ -1,23 +1,26 @@
-// Réglages de PHARE. Monde circulaire : le phare au centre, la mer jusqu'au rayon R_SEA.
+// Réglages de PHARE (défense incrémentale). Monde circulaire : le phare au centre, la mer jusqu'à R_SEA.
 export const CONFIG = {
-  R_SEA: 400,            // rayon de la mer visible
-  R_REEF: 150,           // ceinture de récifs : un navire non éclairé qui l'atteint s'échoue
-  R_PORT: 40,            // un navire éclairé qui atteint le port rapporte des points
-  WIDE_HALF: 0.62,       // faisceau large : demi-angle (rad, ~35°)…
-  WIDE_RANGE: 170,       // …portée courte (éclaire 0 → 170)
-  WIDE_SPEED: 3.8,       // …tourne vite (rad/s)
-  NARROW_HALF: 0.14,     // faisceau étroit : demi-angle (~8°)…
-  NARROW_MIN: 150,       // …n'éclaire que le large (150 → 400)
-  NARROW_SPEED: 0.9,     // …tourne lentement
-  SHIP_SPEED: 18,        // vitesse des navires vers le port
-  SHIP_NEED: 0.45,       // secondes d'éclairage pour qu'un navire soit sauvé
-  BOAT_LIFE: 5,          // une barque doit être éclairée avant ce délai…
-  BOAT_NEED: 0.2,        // …pendant ce temps
-  BOAT_R_MIN: 70, BOAT_R_MAX: 140, // où naissent les barques
-  SPAWN_START: 3.6,      // secondes entre deux apparitions au début…
-  SPAWN_END: 1.3,        // …et après RAMP secondes
-  RAMP: 150,
-  BOAT_SHARE: 0.4,       // part des barques parmi les apparitions
-  LIVES: 3,
-  SHIP_POINTS: 10, BOAT_POINTS: 5,
+  R_SEA: 400,            // les galions naissent au bord
+  R_HIT: 34,             // un ennemi qui arrive ici frappe le phare
+  WIDE_HALF: 0.62,       // faisceau large : demi-angle (~35°)…
+  WIDE_RANGE: 170,       // …portée courte
+  WIDE_SPEED: 3.6,       // …tourne vite (rad/s)
+  WIDE_DPS: 2.4,         // …dégâts par seconde
+  NARROW_HALF: 0.13,     // faisceau étroit (maintenu) : demi-angle (~7°)…
+  NARROW_MIN: 120,       // …éclaire de 120 jusqu'au bord
+  NARROW_SPEED: 0.8,     // …tourne lentement
+  NARROW_DPS: 2.2,       // …dégâts par seconde, multipliés par la concentration
+  FOCUS_TIME: 1.5,       // secondes de maintien pour concentrer au maximum…
+  FOCUS_MAX: 3,          // …×3
+  FLASH_MIN: 0.35,       // relâcher après au moins 0,35 s de maintien déclenche un éclair…
+  FLASH_DMG: 3,          // …dégâts × charge (0 à 1) à tout ce qui est à moins de FLASH_RANGE
+  FLASH_RANGE: 150,
+  GALLEON: { hp: 6, speed: 16, coins: 3, points: 10, r: 11 },  // lent, résistant, vient du large
+  SKIFF: { hp: 1.2, speed: 20, coins: 1, points: 4, r: 7 },    // rapide, surgit près du phare
+  SKIFF_R_MIN: 110, SKIFF_R_MAX: 175,
+  SPAWN_START: 3.0, SPAWN_END: 0.55, RAMP: 90,   // les apparitions accélèrent vite
+  SKIFF_SHARE: 0.45,
+  HP_GROWTH: 0.015,      // vie des ennemis × (1,015 ^ secondes) : ×2 toutes les ~46 s
+  SPEED_GROWTH: 0.004,   // et ils vont un peu plus vite (+0,4 % par seconde)
+  TOWER_HP: 3,           // solidité du phare (coups encaissés)
 };

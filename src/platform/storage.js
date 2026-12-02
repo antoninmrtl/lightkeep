@@ -1,4 +1,16 @@
-// Record local, dans un try/catch (navigation privée, iframe de portail).
-let memory = 0;
-export function loadBest() { try { return Number(localStorage.getItem('phare.record')) || memory; } catch { return memory; } }
-export function saveBest(s) { memory = Math.max(memory, s); try { localStorage.setItem('phare.record', String(memory)); } catch { /* ignoré */ } }
+// Sauvegarde locale de PHARE : pièces, niveaux d'améliorations, record. try/catch (navigation privée, iframe).
+const KEY = 'phare.save';
+let memory = { coins: 0, levels: {}, best: 0 };
+
+export function loadSave() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (s && typeof s === 'object') return { coins: Math.max(0, +s.coins || 0), levels: s.levels || {}, best: +s.best || 0 };
+  } catch { /* ignoré */ }
+  return { ...memory, levels: { ...memory.levels } };
+}
+
+export function writeSave(save) {
+  memory = { ...save, levels: { ...save.levels } };
+  try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* ignoré */ }
+}

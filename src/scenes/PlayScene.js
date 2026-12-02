@@ -1,7 +1,9 @@
-// Scène unique du prototype gris : la mer, le phare, le faisceau, navires et barques.
+// Scène de PHARE (rendu gris) : défendre le phare avec la lumière, puis améliorer à l'atelier.
 import { CONFIG } from '../core/config.js';
-import { createGame, step, inBeam } from '../core/rules.js';
-import { loadBest, saveBest } from '../platform/storage.js';
+import { createGame, step, inBeam, focus } from '../core/rules.js';
+import { UPGRADES, costOf, configWith } from '../core/upgrades.js';
+import { loadSave, writeSave } from '../platform/storage.js';
+import { Shop } from './shop.js';
 
 const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
 const RES = Math.min(3, window.devicePixelRatio || 1);
@@ -12,65 +14,79 @@ export class PlayScene extends Phaser.Scene {
   constructor() { super('play'); }
 
   create() {
-    this.mode = 'title';
-    this.g = createGame(Math.random, CONFIG);
-    this.best = loadBest();
+    this.save = loadSave();
+    this.mode = 'shop';
+    this.g = createGame(Math.random, configWith(CONFIG, this.save.levels));
     this.hold = false;
     this.gfx = this.add.graphics();
-    this.score = txt(this, 28).setOrigin(0, 0);
-    this.lives = txt(this, 28).setOrigin(1, 0);
-    this.info = txt(this, 13, '#8796a8', '500').setOrigin(0.5, 0);
-    this.dim = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.55).setOrigin(0).setDepth(10);
-    this.title = txt(this, 46).setOrigin(0.5).setDepth(11);
-    this.sub = txt(this, 17, '#c7d2de', '500').setOrigin(0.5).setDepth(11).setLineSpacing(6);
+    this.fx = this.add.graphics().setDepth(4);
+    this.score = txt(this, 26).setOrigin(0, 0);
+    this.runCoins = txt(this, 15, '#ffe27a').setOrigin(0, 0);
+    this.towerHp = txt(this, 22).setOrigin(1, 0);
+    this.hint = txt(this, 13, '#8796a8', '500').setOrigin(0.5, 0);
+    this.shop = new Shop(this);
+    this.flashes = [];
 
-    this.input.on('pointerdown', () => this.press(true));
-    this.input.on('pointerup', () => this.press(false));
-    this.input.on('pointerupoutside', () => this.press(false));
-    this.input.keyboard?.on('keydown-SPACE', () => this.press(true));
-    this.input.keyboard?.on('keyup-SPACE', () => this.press(false));
+    this.input.on('pointerdown', (p) => this.onDown(p));
+    this.input.on('pointerup', () => { this.hold = false; });
+    this.input.on('pointerupoutside', () => { this.hold = false; });
+    this.input.keyboard?.on('keydown-SPACE', () => (this.mode === 'play' ? (this.hold = true) : this.startRun()));
+    this.input.keyboard?.on('keyup-SPACE', () => { this.hold = false; });
     this.scale.on('resize', () => this.layout());
     this.layout();
-    this.showOverlay('PHARE', 'Maintiens : faisceau étroit et lointain.\nRelâche : faisceau large et proche.\n\nTouche pour jouer');
+    this.shop.show(this.save, 'Maintiens : concentre la lumière au loin.\nRelâche : éclair autour du phare.');
     window.__phare = this; // tests automatiques
   }
 
   layout() {
     const { width: w, height: h } = this.scale;
-    const hud = 56;
-    this.R = Math.min(w, h - hud - 16) / 2 - 6; // rayon de la mer à l'écran
+    const hud = 60;
+    this.R = Math.min(w, h - hud - 12) / 2 - 6;
     this.cx = w / 2;
     this.cy = hud + (h - hud) / 2;
     this.k = this.R / CONFIG.R_SEA;
-    this.score.setPosition(14, 12);
-    this.lives.setPosition(w - 14, 12);
-    this.info.setPosition(w / 2, 18);
-    this.dim.setSize(w, h);
-    this.title.setPosition(w / 2, h * 0.4);
-    this.sub.setPosition(w / 2, h * 0.56).setWordWrapWidth(w * 0.85);
+    this.score.setPosition(14, 10);
+    this.runCoins.setPosition(14, 40);
+    this.towerHp.setPosition(w - 14, 12);
+    this.hint.setPosition(w / 2, 16);
+    this.shop.layout();
   }
 
-  showOverlay(t, s) { [this.dim, this.title, this.sub].forEach((o) => o.setVisible(true)); this.title.setText(t); this.sub.setText(s); }
-
-  press(down) {
-    if (this.mode === 'play') { this.hold = down; return; }
-    if (down && this.time.now >= (this.canStartAt || 0)) this.start();
+  onDown(p) {
+    if (this.mode === 'play') { this.hold = true; return; }
+    if (this.time.now < (this.canTapAt || 0)) return;
+    const hit = this.shop.hit(p.x, p.y);
+    if (hit === 'play') return this.startRun();
+    if (typeof hit === 'number') this.buy(UPGRADES[hit]);
   }
 
-  start() {
-    this.g = createGame(Math.random, CONFIG);
+  buy(u) {
+    const lv = this.save.levels[u.id] || 0;
+    const cost = costOf(u, lv);
+    if (lv >= u.max || this.save.coins < cost) return;
+    this.save.coins -= cost;
+    this.save.levels[u.id] = lv + 1;
+    writeSave(this.save);
+    this.shop.layout();
+  }
+
+  startRun() {
+    if (this.mode === 'play') return;
+    this.g = createGame(Math.random, configWith(CONFIG, this.save.levels));
     this.mode = 'play';
     this.hold = false;
-    [this.dim, this.title, this.sub].forEach((o) => o.setVisible(false));
+    this.shop.hide();
   }
 
-  finish() {
-    this.mode = 'over';
-    const s = this.g.score;
-    const record = s > this.best;
-    if (record) { this.best = s; saveBest(s); }
-    this.canStartAt = this.time.now + 700;
-    this.showOverlay(String(s), `${record ? 'Nouveau record !' : `Record : ${this.best}`}\nSauvés : ${this.g.saved} · tenu ${Math.round(this.g.t)} s\n\nTouche pour rejouer`);
+  endRun() {
+    this.mode = 'shop';
+    const g = this.g;
+    this.save.coins += g.coins;
+    const record = g.score > this.save.best;
+    if (record) this.save.best = g.score;
+    writeSave(this.save);
+    this.canTapAt = this.time.now + 600;
+    this.shop.show(this.save, `${record ? 'Nouveau record ! ' : ''}Score ${g.score}, tenu ${Math.round(g.t)} s\n+${g.coins} pièces, ${g.kills} ennemis détruits`);
   }
 
   pos(o) { return { x: this.cx + Math.cos(o.a) * o.r * this.k, y: this.cy + Math.sin(o.a) * o.r * this.k }; }
@@ -79,20 +95,20 @@ export class PlayScene extends Phaser.Scene {
     const dt = Math.min(deltaMs / 1000, 0.05);
     if (this.mode === 'play') {
       for (const ev of step(this.g, dt, this.hold)) {
-        if (ev.type === 'wreck') { this.cameras.main.shake(160, 0.008); this.cameras.main.flash(120, 120, 20, 20); }
-        if (ev.type === 'saved') this.floatText(this.pos(ev.o), `+${ev.o.kind === 'ship' ? CONFIG.SHIP_POINTS : CONFIG.BOAT_POINTS}`);
-        if (ev.type === 'over') this.finish();
+        if (ev.type === 'kill') this.floatText(this.pos(ev.o), `+${ev.coins}`);
+        if (ev.type === 'hit') { this.cameras.main.shake(160, 0.01); this.cameras.main.flash(140, 140, 30, 30); }
+        if (ev.type === 'flash') { this.flashes.push({ t: 0, charge: ev.charge }); this.cameras.main.flash(90, 255, 240, 190); }
+        if (ev.type === 'over') this.endRun();
       }
     }
-    this.draw();
+    this.draw(dt);
   }
 
   floatText(p, s) {
-    const t = txt(this, 18, '#ffe27a').setOrigin(0.5).setPosition(p.x, p.y).setDepth(5);
-    this.tweens.add({ targets: t, y: p.y - 30, alpha: 0, duration: 700, onComplete: () => t.destroy() });
+    const t = txt(this, 16, '#ffe27a').setOrigin(0.5).setPosition(p.x, p.y).setDepth(5);
+    this.tweens.add({ targets: t, y: p.y - 26, alpha: 0, duration: 650, onComplete: () => t.destroy() });
   }
 
-  /** Secteur ou anneau du faisceau, en polygone. */
   beamPoly(a, half, r0, r1) {
     const pts = [], n = 18;
     for (let i = 0; i <= n; i++) { const t = a - half + (2 * half * i) / n; pts.push({ x: this.cx + Math.cos(t) * r1, y: this.cy + Math.sin(t) * r1 }); }
@@ -101,35 +117,46 @@ export class PlayScene extends Phaser.Scene {
     return pts;
   }
 
-  draw() {
+  draw(dt) {
     const { g, gfx, cx, cy, k } = this;
-    const C = CONFIG;
+    const C = g.cfg;
     gfx.clear();
-    gfx.fillStyle(0x1b2838, 1).fillCircle(cx, cy, this.R);                       // mer
-    gfx.lineStyle(2, 0x5f6f84, 1);                                                // récifs en pointillés
-    for (let i = 0; i < 48; i += 2) gfx.beginPath().arc(cx, cy, C.R_REEF * k, (i / 48) * Math.PI * 2, ((i + 1) / 48) * Math.PI * 2).strokePath();
-    // faisceau
+    gfx.fillStyle(0x1b2838, 1).fillCircle(cx, cy, this.R);                               // mer
+    gfx.lineStyle(1, 0x3a4a5e, 1).strokeCircle(cx, cy, C.FLASH_RANGE * k);               // portée de l'éclair
+    // faisceau : plus il est concentré, plus il est blanc et opaque
+    const f = g.narrow ? focus(g) : 1;
     const pts = g.narrow ? this.beamPoly(g.angle, C.NARROW_HALF, C.NARROW_MIN * k, this.R) : this.beamPoly(g.angle, C.WIDE_HALF, 0, C.WIDE_RANGE * k);
-    gfx.fillStyle(0xfff1b0, this.mode === 'play' ? 0.32 : 0.15).fillPoints(pts, true);
-    // navires (triangles pointés vers le port) et barques (ronds avec compte à rebours)
-    for (const o of g.things) {
-      const p = this.pos(o);
+    const col = g.narrow ? Phaser.Display.Color.GetColor(255, 255 - 30 * (f - 1), 200 - 70 * (f - 1)) : 0xfff1b0;
+    gfx.fillStyle(col, this.mode === 'play' ? 0.22 + 0.14 * (f - 1) : 0.12).fillPoints(pts, true);
+    // ennemis : galions (triangles) et barques (ronds), barre de vie en arc
+    for (const o of g.foes) {
+      const p = this.pos(o), s = o.size * Math.max(0.8, k * 1.6);
       const lit = inBeam(g, o);
-      if (o.kind === 'ship') {
-        const s = 9, a = o.a + Math.PI; // pointe vers le centre
-        const col = o.safe ? 0x9be7a5 : lit ? 0xffe27a : 0xc8d2de;
-        gfx.fillStyle(col, 1).fillTriangle(p.x + Math.cos(a) * s * 1.4, p.y + Math.sin(a) * s * 1.4, p.x + Math.cos(a + 2.4) * s, p.y + Math.sin(a + 2.4) * s, p.x + Math.cos(a - 2.4) * s, p.y + Math.sin(a - 2.4) * s);
-        if (!o.safe && o.lit > 0) gfx.lineStyle(3, 0xffe27a, 1).beginPath().arc(p.x, p.y, 15, -Math.PI / 2, -Math.PI / 2 + (o.lit / C.SHIP_NEED) * Math.PI * 2).strokePath();
-      } else {
-        const left = 1 - o.age / C.BOAT_LIFE;
-        gfx.fillStyle(lit ? 0xffe27a : 0xe08a6b, 1).fillCircle(p.x, p.y, 7);
-        gfx.lineStyle(2, left < 0.35 ? 0xff5a4a : 0x9aa8b8, 1).beginPath().arc(p.x, p.y, 12, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2).strokePath();
-      }
+      if (o.kind === 'galleon') {
+        const a = o.a + Math.PI;
+        gfx.fillStyle(lit ? 0xd9dde4 : 0x7d8796, 1).fillTriangle(p.x + Math.cos(a) * s * 1.4, p.y + Math.sin(a) * s * 1.4, p.x + Math.cos(a + 2.4) * s, p.y + Math.sin(a + 2.4) * s, p.x + Math.cos(a - 2.4) * s, p.y + Math.sin(a - 2.4) * s);
+      } else gfx.fillStyle(lit ? 0xffc2a8 : 0xd9785a, 1).fillCircle(p.x, p.y, s);
+      const hpf = Math.max(0, o.hp / o.maxHp);
+      gfx.lineStyle(3, 0xff6b5a, 0.9).beginPath().arc(p.x, p.y, s + 6, -Math.PI / 2, -Math.PI / 2 + hpf * Math.PI * 2).strokePath();
     }
-    gfx.fillStyle(0xf4f7fb, 1).fillCircle(cx, cy, 10);                             // le phare
-    gfx.lineStyle(2, 0x0f1620, 1).strokeCircle(cx, cy, 10);
+    // phare + jauge de concentration (dorée, « prête » dès que l'éclair est possible)
+    gfx.fillStyle(0xf4f7fb, 1).fillCircle(cx, cy, 11);
+    if (g.narrow && g.held > 0) {
+      const c = Math.min(1, g.held / C.FOCUS_TIME);
+      gfx.lineStyle(4, g.held >= C.FLASH_MIN ? 0xffe27a : 0x8796a8, 1).beginPath().arc(cx, cy, 18, -Math.PI / 2, -Math.PI / 2 + c * Math.PI * 2).strokePath();
+    }
+    // éclairs en cours : cercle qui s'élargit
+    this.fx.clear();
+    this.flashes = this.flashes.filter((fl) => (fl.t += dt) < 0.35);
+    for (const fl of this.flashes) {
+      const r = (C.FLASH_RANGE * k) * (0.3 + fl.t / 0.35 * 0.7);
+      this.fx.lineStyle(6 * (1 - fl.t / 0.35) + 1, 0xfff1b0, (1 - fl.t / 0.35) * (0.5 + 0.5 * fl.charge)).strokeCircle(cx, cy, r);
+    }
+    const playing = this.mode === 'play'; // le HUD n'apparaît qu'en partie (pas derrière l'atelier)
+    [this.score, this.runCoins, this.towerHp, this.hint].forEach((t) => t.setVisible(playing));
     this.score.setText(String(g.score));
-    this.lives.setText(`Vies ${Math.max(0, g.lives)}`);
-    this.info.setText(this.mode === 'play' ? (g.narrow ? 'étroit (maintenu)' : 'large') : `record ${this.best}`);
+    this.runCoins.setText(this.mode === 'play' ? `+${g.coins} pièces` : '');
+    this.towerHp.setText(`Phare ${Math.max(0, g.hp)}/${C.TOWER_HP}`);
+    this.hint.setText(this.mode === 'play' ? (g.narrow ? (g.held >= C.FLASH_MIN ? 'relâche : éclair !' : 'concentre…') : 'large') : '');
   }
 }

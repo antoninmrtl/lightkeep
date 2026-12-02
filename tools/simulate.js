@@ -1,51 +1,56 @@
-// Simule des façons de jouer : « toujours large », « toujours étroit », « au hasard » et « joueur malin ».
-// Si « toujours large » ou « toujours étroit » tient longtemps, la règle est à revoir.
+// Simule PHARE : façons de jouer × niveau d'améliorations. On veut : aucune façon simple ne suffit,
+// et chaque palier d'améliorations fait tenir un peu plus longtemps (sans jamais tenir indéfiniment).
 import { CONFIG } from '../src/core/config.js';
+import { configWith, UPGRADES } from '../src/core/upgrades.js';
 import { createGame, makeRng, step, angleDiff } from '../src/core/rules.js';
 
 const DT = 1 / 60;
-const REACTION = 0.12; // un humain change d'avis au plus ~8 fois par seconde
+const REACTION = 0.12;
 
 const STRATEGIES = {
   'toujours large': () => false,
   'toujours étroit': () => true,
-  'au hasard': (g, mem) => { if (g.t >= mem.next) { mem.v = g.rng() < 0.5; mem.next = g.t + 0.5; } return mem.v; },
+  'au hasard': (g, mem) => { if (g.t >= mem.next) { mem.v = g.rng() < 0.5; mem.next = g.t + 0.6; } return mem.v; },
   'joueur malin': (g) => {
     const { cfg } = g;
-    // urgence de chaque chose non sauvée : temps qui lui reste
-    const todo = g.things.filter((o) => !o.safe).map((o) => ({
-      o, left: o.kind === 'ship' ? (o.r - cfg.R_REEF) / cfg.SHIP_SPEED : cfg.BOAT_LIFE - o.age,
-    })).sort((x, y) => x.left - y.left);
-    const target = todo[0]?.o;
-    if (!target) return false;
-    if (target.kind === 'boat') return false; // barque : faisceau large, rapide
-    // navire : on tourne vite jusqu'à lui, puis on maintient quand il est dans le cône étroit
-    return Math.abs(angleDiff(target.a, g.angle)) <= cfg.NARROW_HALF * 0.9;
+    const near = g.foes.filter((o) => o.r <= cfg.FLASH_RANGE);
+    const danger = near.filter((o) => o.r < 75);
+    if (g.narrow && g.held >= cfg.FLASH_MIN && (danger.length || (near.length >= 2 && g.held >= 0.9))) return false; // éclair
+    if (danger.length && !g.narrow) return false;                       // danger proche : faisceau large
+    if (near.length >= 2) return true;                                   // charger un éclair
+    const far = g.foes.filter((o) => o.r > cfg.NARROW_MIN).sort((x, y) => x.r - y.r)[0];
+    if (!far) return false;
+    const off = Math.abs(angleDiff(far.a, g.angle));
+    return g.narrow ? off <= cfg.NARROW_HALF * 1.6 : off <= cfg.NARROW_HALF;
   },
 };
 
 function play(pick, seed, cfg) {
   const g = createGame(makeRng(seed), cfg);
   const mem = { v: false, next: 0 };
-  let hold = false, nextDecision = 0;
-  while (!g.over && g.t < 600) {
-    if (g.t >= nextDecision) { hold = pick(g, mem); nextDecision = g.t + REACTION; }
+  let hold = false, next = 0;
+  while (!g.over && g.t < 900) {
+    if (g.t >= next) { hold = pick(g, mem); next = g.t + REACTION; }
     step(g, DT, hold);
   }
-  return { score: g.score, duree: g.t, sauves: g.saved };
+  return { duree: g.t, score: g.score, pieces: g.coins };
 }
 
-export function evaluate(cfg = CONFIG, runs = 100) {
+export function evaluate(cfg, runs = 40) {
   const res = {};
   for (const [name, pick] of Object.entries(STRATEGIES)) {
-    const all = Array.from({ length: runs }, (_, i) => play(pick, 500 + i, cfg));
-    const avg = (k) => all.reduce((s, r) => s + r[k], 0) / runs;
-    res[name] = { score: Math.round(avg('score')), duree: Math.round(avg('duree')), sauves: Math.round(avg('sauves')) };
+    const all = Array.from({ length: runs }, (_, i) => play(pick, 900 + i, cfg));
+    const avg = (k) => Math.round(all.reduce((s, r) => s + r[k], 0) / runs);
+    res[name] = `${avg('duree')} s / ${avg('pieces')} pièces`;
   }
   return res;
 }
 
 if (process.argv[1]?.endsWith('simulate.js')) {
-  const runs = +process.argv[2] || 100;
-  console.table(evaluate(CONFIG, runs));
+  const runs = +process.argv[2] || 40;
+  const all = (n) => Object.fromEntries(UPGRADES.map((u) => [u.id, Math.min(n, u.max)]));
+  for (const n of [0, 3, 6, 10]) {
+    console.log(`\n=== Améliorations niveau ${n} partout ===`);
+    console.table(evaluate(configWith(CONFIG, all(n)), runs));
+  }
 }

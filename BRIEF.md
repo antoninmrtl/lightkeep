@@ -1,32 +1,33 @@
 # PHARE — brief du prototype 2
 
-QUESTION :   Alterner faisceau large (rapide, proche) et faisceau étroit (lent, lointain) est-il une vraie décision amusante, sans mode dominant ?
-VERBE :      Maintenir (étroit) / relâcher (large) pendant que le faisceau tourne tout seul.
+QUESTION :   Défendre le phare en alternant « concentrer » (maintenir) et « éclair » (relâcher), avec des améliorations entre les parties, donne-t-il envie de rejouer ?
+VERBE :      Maintenir / relâcher pendant que le faisceau tourne tout seul.
 JETABLE :    oui (rendu gris). Seules les règles (`src/core/`) pourraient resservir.
-TEMPS :      une session de construction, puis des parties d'Antonin et de 2-3 amis.
+ORIGINE :    v1 « sauver les bateaux » jouée par Antonin (2026-12-02) : « pas mal », mais il préfère une défense de tour incrémentale. Pivot demandé : détruire les ennemis, gagner des pièces, améliorer la tour, difficulté qui monte vite.
 
-## Règles testées
+## Règles testées (v2)
 - Le phare est au centre, le faisceau tourne en continu.
-- Relâché = faisceau large : éclaire près (0 à 170), tourne vite.
-- Maintenu = faisceau étroit : éclaire seulement le large (150 à 400), tourne lentement.
-- Navires : arrivent du bord. Éclairés 0,45 s par le faisceau étroit, ils sont sauvés et rentrent au port (+10). Sinon ils s'échouent sur la ceinture de récifs (−1 vie).
-- Barques : naissent près des récifs. Éclairées 0,2 s par le faisceau large en moins de 5 s : sauvées (+5). Sinon : −1 vie.
-- 3 vies, les apparitions s'accélèrent pendant 150 s.
+- Relâché : faisceau large, proche, rapide, dégâts faibles.
+- Maintenu : faisceau étroit et lointain, lent ; ses dégâts montent de ×1 à ×3 en 1,5 s de maintien (concentration).
+- Relâcher après au moins 0,35 s de maintien : éclair autour du phare, dégâts × charge.
+- Ennemis : galions (lents, résistants, viennent du large) et barques (rapides, surgissent près du phare). Barres de vie. Un ennemi qui touche le phare lui enlève 1 de solidité (3 au départ).
+- Difficulté exponentielle : vie des ennemis ×1,015 par seconde (×2 toutes les ~46 s), apparitions de 3 s à 0,55 s en 90 s.
+- Pièces gagnées gardées entre les parties ; atelier : Puissance, Rotation, Portée, Éclair, Solidité, Butin (coût × 1,55 à 2,2 par niveau).
+- Pas une copie : contrairement aux défenses de tour « idle », la tour ne tire pas seule ; tout passe par le geste maintenir / relâcher.
 
-## Simulation avant le rendu (`node tools/simulate.js`, 100 parties par façon de jouer)
-| Façon de jouer | Score | Durée |
-|---|---|---|
-| Toujours large | 18 | 29 s |
-| Toujours étroit | 21 | 27 s |
-| Au hasard | 34 | 36 s |
-| Joueur malin (vise le plus urgent : tourne vite vers un navire, maintient dessus) | 148 | 78 s |
+## Simulation (`node tools/simulate.js`, 25 à 30 parties par façon de jouer)
+| Améliorations | Toujours large | Toujours étroit | Au hasard | Joueur malin |
+|---|---|---|---|---|
+| niveau 0 | 35 s | 21 s | 51 s | 50 s, ~20 pièces |
+| niveau 5 | 75 s | 49 s | 100 s | 118 s, ~290 pièces |
+| niveau 10 | 96 s | 51 s | 122 s | 148 s, ~790 pièces |
 
-Résultat : aucun mode ne domine seul ; alterner donne ×7 à ×8 de score. Réglages après essais : navires 26 → 18, apparitions 2,4→1,0 s devenues 3,6→1,3 s, barques 3,2 → 5 s, vitesses 3,2/0,7 → 3,8/0,9 rad/s.
+Aucune façon simple ne suffit, chaque palier d'améliorations fait tenir plus longtemps, et la difficulté exponentielle empêche de tenir indéfiniment. Première partie : ~20 pièces = 1 à 2 améliorations tout de suite.
 
 ## Signaux
-GARDER SI : sans explication, on comprend en 30 s que maintenir change le faisceau ; on rate parce qu'on a « mal choisi » (pas par malchance) ; on relance.
-JETER SI : le geste « relâcher pour tourner vite puis maintenir » est frustrant ou illisible ; ou une stratégie simple suffit chez un humain.
-RÉGLER SI : trop dur ou trop facile : une ligne de `src/core/config.js`.
+GARDER SI : on comprend « maintenir = concentrer, relâcher = éclair » en moins d'une minute ; on a envie d'acheter puis de relancer ; plusieurs parties d'affilée.
+JETER SI : le geste est pénible, ou l'atelier ne donne pas envie de revenir.
+RÉGLER SI : trop dur ou trop facile au début : `src/core/config.js` (SPAWN_START, WIDE_DPS, SKIFF) ; progression trop lente : coûts dans `src/core/upgrades.js`.
 
 ## Résultat
 RÉSULTAT : (à remplir après les parties)

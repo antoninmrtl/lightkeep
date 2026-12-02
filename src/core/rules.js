@@ -1,4 +1,4 @@
-// Règles de PHARE, sans Phaser (utilisées par le jeu ET la simulation node).
+// Règles de PHARE (défense incrémentale), sans Phaser : utilisées par le jeu ET la simulation.
 import { CONFIG } from './config.js';
 
 export function makeRng(seed = Date.now()) {
@@ -13,36 +13,60 @@ export function makeRng(seed = Date.now()) {
 }
 
 export function createGame(rng = Math.random, cfg = CONFIG) {
-  return { cfg, rng, t: 0, angle: -Math.PI / 2, narrow: false, things: [], nextId: 1, nextSpawn: 1, score: 0, lives: cfg.LIVES, saved: 0, lost: 0, over: false };
+  return {
+    cfg, rng, t: 0, angle: -Math.PI / 2, narrow: false, held: 0, foes: [], nextId: 1, nextSpawn: 1.2,
+    score: 0, coins: 0, kills: 0, hp: cfg.TOWER_HP, over: false,
+  };
 }
 
-/** Écart d'angle signé, ramené entre -π et π. */
 export const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-/** Vrai si la chose est dans le faisceau actuel (large ou étroit). */
+/** Concentration actuelle du faisceau étroit : 1 → FOCUS_MAX selon le temps de maintien. */
+export const focus = (g) => 1 + (g.cfg.FOCUS_MAX - 1) * Math.min(1, g.held / g.cfg.FOCUS_TIME);
+
+/** Vrai si l'ennemi est dans le faisceau actuel. */
 export function inBeam(g, o) {
   const { cfg } = g;
   const d = Math.abs(angleDiff(o.a, g.angle));
-  if (g.narrow) return d <= cfg.NARROW_HALF && o.r >= cfg.NARROW_MIN && o.r <= cfg.R_SEA;
+  if (g.narrow) return d <= cfg.NARROW_HALF + o.size / Math.max(o.r, 1) && o.r >= cfg.NARROW_MIN;
   return d <= cfg.WIDE_HALF && o.r <= cfg.WIDE_RANGE;
 }
 
 function spawn(g) {
   const { cfg, rng } = g;
-  const boat = rng() < cfg.BOAT_SHARE;
-  const o = boat
-    ? { id: g.nextId++, kind: 'boat', a: rng() * Math.PI * 2, r: cfg.BOAT_R_MIN + rng() * (cfg.BOAT_R_MAX - cfg.BOAT_R_MIN), lit: 0, age: 0 }
-    : { id: g.nextId++, kind: 'ship', a: rng() * Math.PI * 2, r: cfg.R_SEA, lit: 0, age: 0 };
-  g.things.push(o);
+  const skiff = rng() < cfg.SKIFF_SHARE;
+  const k = skiff ? cfg.SKIFF : cfg.GALLEON;
+  const hp = k.hp * (1 + cfg.HP_GROWTH) ** g.t; // difficulté exponentielle
+  const o = {
+    id: g.nextId++, kind: skiff ? 'skiff' : 'galleon', a: rng() * Math.PI * 2,
+    r: skiff ? cfg.SKIFF_R_MIN + rng() * (cfg.SKIFF_R_MAX - cfg.SKIFF_R_MIN) : cfg.R_SEA,
+    hp, maxHp: hp, speed: k.speed * (1 + cfg.SPEED_GROWTH * g.t), size: k.r, coins: k.coins, points: k.points,
+  };
+  g.foes.push(o);
   return o;
 }
 
-/** Avance le temps. `hold` = le joueur maintient (faisceau étroit). Renvoie les événements. */
+function kill(g, o, ev) {
+  o.dead = true;
+  const coins = Math.max(1, Math.round(o.coins * (g.cfg.COIN_MULT || 1)));
+  g.coins += coins; g.score += o.points; g.kills++;
+  ev.push({ type: 'kill', o, coins });
+}
+
+/** Avance le temps. `hold` = le joueur maintient (faisceau étroit qui se concentre). */
 export function step(g, dt, hold) {
   const ev = [];
   if (g.over) return ev;
   const { cfg } = g;
   g.t += dt;
+
+  // relâcher après un maintien assez long : éclair autour du phare
+  if (!hold && g.narrow && g.held >= cfg.FLASH_MIN) {
+    const charge = Math.min(1, g.held / cfg.FOCUS_TIME);
+    ev.push({ type: 'flash', charge });
+    for (const o of g.foes) if (!o.dead && o.r <= cfg.FLASH_RANGE) { o.hp -= cfg.FLASH_DMG * charge; if (o.hp <= 0) kill(g, o, ev); }
+  }
+  g.held = hold ? g.held + dt : 0;
   g.narrow = !!hold;
   g.angle = (g.angle + dt * (g.narrow ? cfg.NARROW_SPEED : cfg.WIDE_SPEED)) % (Math.PI * 2);
 
@@ -53,24 +77,15 @@ export function step(g, dt, hold) {
     ev.push({ type: 'spawn', o: spawn(g) });
   }
 
-  for (const o of g.things) {
-    o.age += dt;
-    if (inBeam(g, o)) o.lit += dt;
-    if (o.kind === 'ship') {
-      o.r -= cfg.SHIP_SPEED * dt;
-      if (!o.safe && o.lit >= cfg.SHIP_NEED) { o.safe = true; ev.push({ type: 'safe', o }); }
-      if (!o.safe && o.r <= cfg.R_REEF) o.dead = 'wreck';
-      else if (o.safe && o.r <= cfg.R_PORT) o.done = true;
-    } else {
-      if (o.lit >= cfg.BOAT_NEED) o.done = true;
-      else if (o.age >= cfg.BOAT_LIFE) o.dead = 'wreck';
-    }
+  const dps = g.narrow ? cfg.NARROW_DPS * focus(g) : cfg.WIDE_DPS;
+  for (const o of g.foes) {
+    if (o.dead) continue;
+    o.r -= o.speed * dt;
+    if (inBeam(g, o)) { o.hp -= dps * dt; o.lit = true; } else o.lit = false;
+    if (o.hp <= 0) kill(g, o, ev);
+    else if (o.r <= cfg.R_HIT) { o.dead = true; g.hp--; ev.push({ type: 'hit', o }); }
   }
-  for (const o of g.things) {
-    if (o.done) { g.score += o.kind === 'ship' ? cfg.SHIP_POINTS : cfg.BOAT_POINTS; g.saved++; ev.push({ type: 'saved', o }); }
-    if (o.dead) { g.lives--; g.lost++; ev.push({ type: 'wreck', o }); }
-  }
-  g.things = g.things.filter((o) => !o.done && !o.dead);
-  if (g.lives <= 0) { g.over = true; ev.push({ type: 'over' }); }
+  g.foes = g.foes.filter((o) => !o.dead);
+  if (g.hp <= 0) { g.over = true; ev.push({ type: 'over' }); }
   return ev;
 }
