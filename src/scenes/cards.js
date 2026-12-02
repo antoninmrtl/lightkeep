@@ -1,16 +1,16 @@
 // Cartes bonus entre deux vagues (rendu gris) : 3 cartes empilées, on en touche une.
-const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+import { FONT_UI as FONT, FONT_TITLE, C as INK } from './art.js';
 const RES = Math.min(3, window.devicePixelRatio || 1);
-const txt = (scene, size, color = '#e8eef5', weight = '700') =>
+const txt = (scene, size, color = INK.lineCss, weight = '600') =>
   scene.add.text(0, 0, '', { fontFamily: FONT, fontSize: `${size}px`, fontStyle: weight, color, resolution: RES, align: 'center' }).setOrigin(0.5).setDepth(31);
 
 export class Cards {
   constructor(scene) {
     this.scene = scene;
-    this.dim = scene.add.rectangle(0, 0, 10, 10, 0x0f1620, 0.75).setOrigin(0).setDepth(30);
+    this.dim = scene.add.rectangle(0, 0, 10, 10, INK.page, 0.82).setOrigin(0).setDepth(30);
     this.g = scene.add.graphics().setDepth(30);
-    this.head = txt(scene, 22);
-    this.items = [0, 1, 2].map(() => ({ name: txt(scene, 18, '#ffe27a'), desc: txt(scene, 14, '#c7d2de', '500') }));
+    this.head = txt(scene, 24).setFontFamily(FONT_TITLE).setFontStyle('normal');
+    this.items = [0, 1, 2].map(() => ({ name: txt(scene, 21, INK.ink).setFontFamily(FONT_TITLE).setFontStyle('normal'), desc: txt(scene, 14, INK.inkSoft) }));
     this.setVisible(false);
   }
 
@@ -28,8 +28,8 @@ export class Cards {
     const g = this.g.clear();
     this.rects = this.list.map((b, i) => {
       const y = top + i * (ch + gap), x = (w - cw) / 2;
-      g.fillStyle(0x1e2b3b, 1).fillRoundedRect(x, y, cw, ch, 12);
-      g.lineStyle(2, 0xffe27a, 0.6).strokeRoundedRect(x, y, cw, ch, 12);
+      g.fillStyle(INK.paper, 1).fillRoundedRect(x, y, cw, ch, 6);
+      g.lineStyle(3, INK.lamp, 1).strokeRoundedRect(x + 3, y + 3, cw - 6, ch - 6, 4);
       this.items[i].name.setText(b.name).setPosition(w / 2, y + 24);
       this.items[i].desc.setText(b.desc).setPosition(w / 2, y + 52).setWordWrapWidth(cw - 24);
       return { x, y, w: cw, h: ch };

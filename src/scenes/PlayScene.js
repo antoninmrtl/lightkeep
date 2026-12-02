@@ -9,9 +9,9 @@ import { Shop } from './shop.js';
 import { VERSION } from '../platform/version.js';
 import { unlockAudio, killSound, hitSound, flashSound, setHum } from '../platform/audio.js';
 
-const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+import { FONT_UI as FONT, C as INK } from './art.js';
 const RES = Math.min(3, window.devicePixelRatio || 1);
-const txt = (scene, size, color = '#e8eef5', weight = '700') =>
+const txt = (scene, size, color = INK.lineCss, weight = '600') =>
   scene.add.text(0, 0, '', { fontFamily: FONT, fontSize: `${size}px`, fontStyle: weight, color, resolution: RES, align: 'center' });
 
 export class PlayScene extends Phaser.Scene {
@@ -24,13 +24,16 @@ export class PlayScene extends Phaser.Scene {
     this.hold = false;
     this.gfx = this.add.graphics();
     this.fx = this.add.graphics().setDepth(4);
+    this.seaG = this.add.graphics().setDepth(0);  // la carte : mer et lignes
+    this.beamG = this.add.graphics().setDepth(1); // le faisceau, aplat chaud
+    this.gfx.setDepth(2);                         // ennemis et phare par-dessus
     this.score = txt(this, 26).setOrigin(0, 0);
-    this.runCoins = txt(this, 15, '#ffe27a').setOrigin(0, 0);
+    this.runCoins = txt(this, 15, INK.lampCss).setOrigin(0, 0);
     this.towerHp = txt(this, 22).setOrigin(1, 0);
-    this.hint = txt(this, 13, '#8796a8', '500').setOrigin(0.5, 0);
+    this.hint = txt(this, 13, INK.paleCss, '600').setOrigin(0.5, 0);
     this.shop = new Shop(this);
     this.cards = new Cards(this);
-    this.version = txt(this, 11, '#6f7f93', '500').setOrigin(1, 1).setDepth(40).setText(`v${VERSION}`);
+    this.version = txt(this, 11, INK.paleCss, '600').setOrigin(1, 1).setDepth(40).setText(`v${VERSION}`);
     this.flashes = [];
 
     this.input.on('pointerdown', (p) => this.onDown(p));
@@ -138,20 +141,20 @@ export class PlayScene extends Phaser.Scene {
   /** Destruction d'un ennemi : flash blanc, onde, débris à sa couleur ; galion = morceaux de coque + secousse. */
   deathFx(o, coins) {
     const p = this.pos(o), big = o.kind === 'galleon';
-    const col = big ? 0xd9dde4 : 0xd9785a, s = o.size * Math.max(0.8, this.k * 1.6);
+    const col = INK.line, s = o.size * Math.max(0.8, this.k * 1.6);
     this.combo = this.time.now - (this.lastKill || 0) < 600 ? (this.combo || 0) + 1 : 0; // série rapide
     this.lastKill = this.time.now;
     killSound(big, this.combo);
     const flash = this.add.circle(p.x, p.y, s * 1.6, 0xffffff, 0.9).setDepth(6);
     this.tweens.add({ targets: flash, scale: 0.2, alpha: 0, duration: 140, onComplete: () => flash.destroy() });
-    const ring = this.add.circle(p.x, p.y, s).setStrokeStyle(3, 0xfff1b0, 1).setDepth(6);
+    const ring = this.add.circle(p.x, p.y, s).setStrokeStyle(3, INK.lampHot, 1).setDepth(6);
     this.tweens.add({ targets: ring, scale: big ? 3.2 : 2.2, alpha: 0, duration: big ? 420 : 280, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
     const n = big ? 14 : 8;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, d = s * (2 + Math.random() * (big ? 3.5 : 2));
       const shard = big && i % 2 === 0
         ? this.add.triangle(p.x, p.y, 0, 0, s * 0.7, s * 0.2, s * 0.1, s * 0.6, col).setDepth(6)   // morceau de coque
-        : this.add.circle(p.x, p.y, Math.max(1.5, s * (0.15 + Math.random() * 0.2)), i % 3 ? col : 0xffe27a).setDepth(6); // étincelle
+        : this.add.circle(p.x, p.y, Math.max(1.5, s * (0.15 + Math.random() * 0.2)), i % 3 ? col : INK.lamp).setDepth(6); // étincelle
       this.tweens.add({ targets: shard, x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, angle: (Math.random() - 0.5) * 540, alpha: 0, scale: 0.4, duration: 380 + Math.random() * 300, ease: 'Quad.easeOut', onComplete: () => shard.destroy() });
     }
     if (big) this.cameras.main.shake(90, 0.004);
@@ -159,7 +162,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   floatText(p, s) {
-    const t = txt(this, 16, '#ffe27a').setOrigin(0.5).setPosition(p.x, p.y).setDepth(5);
+    const t = txt(this, 17, INK.lampCss).setOrigin(0.5).setPosition(p.x, p.y).setDepth(5);
     this.tweens.add({ targets: t, y: p.y - 26, alpha: 0, duration: 650, onComplete: () => t.destroy() });
   }
 
@@ -175,43 +178,55 @@ export class PlayScene extends Phaser.Scene {
     const { g, gfx, cx, cy, k } = this;
     const C = g.cfg;
     gfx.clear();
-    gfx.fillStyle(0x1b2838, 1).fillCircle(cx, cy, this.R);                               // mer
-    gfx.lineStyle(1, 0x3a4a5e, 1).strokeCircle(cx, cy, C.FLASH_RANGE * k);               // portée de l'éclair
-    // faisceau : plus il est concentré, plus il est blanc et opaque
-    const f = g.narrow ? focus(g) : 1;
+    this.seaG.clear();
+    this.seaG.fillStyle(INK.sea, 1).fillCircle(cx, cy, this.R);                               // la mer, sur la carte
+    this.seaG.lineStyle(1, INK.pale, 0.22);                                                     // lignes de profondeur
+    for (const f of [0.28, 0.5, 0.72]) gfx.strokeCircle(cx, cy, this.R * f);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; this.seaG.lineBetween(cx + Math.cos(a) * 16, cy + Math.sin(a) * 16, cx + Math.cos(a) * this.R, cy + Math.sin(a) * this.R); }
+    this.seaG.lineStyle(2, INK.line, 0.9).strokeCircle(cx, cy, this.R);                         // bord de la carte
+    this.seaG.lineStyle(1, INK.pale, 0.5);                                                       // portée de l'éclair, en pointillés
+    for (let i = 0; i < 36; i += 2) gfx.beginPath().arc(cx, cy, C.FLASH_RANGE * k, (i / 36) * Math.PI * 2, ((i + 1) / 36) * Math.PI * 2).strokePath();
+    // faisceau : jaune lampe, plus clair et plus dense quand il se concentre
+    const f = g.narrow ? focus(g) : 1, fz = (f - 1) / Math.max(0.001, C.FOCUS_MAX - 1);
     const pts = g.narrow ? this.beamPoly(g.angle, C.NARROW_HALF, C.NARROW_MIN * k, this.R) : this.beamPoly(g.angle, C.WIDE_HALF, 0, C.WIDE_RANGE * k);
-    const col = g.narrow ? Phaser.Display.Color.GetColor(255, 255 - 30 * (f - 1), 200 - 70 * (f - 1)) : 0xfff1b0;
-    gfx.fillStyle(col, this.mode === 'play' ? 0.22 + 0.14 * (f - 1) : 0.12).fillPoints(pts, true);
-    // ennemis : galions (triangles) et barques (ronds), barre de vie en arc
+    const col = g.narrow ? Phaser.Display.Color.GetColor(255, Math.round(201 + 32 * fz), Math.round(74 + 94 * fz)) : INK.lamp;
+    this.beamG.clear().fillStyle(col, this.mode === 'play' ? 0.8 + 0.15 * fz : 0.25).fillPoints(pts, true);
+    // ennemis : silhouettes au trait blanc ; éclairés, ils se « réchauffent »
     for (const o of g.foes) {
-      const p = this.pos(o), s = o.size * Math.max(0.8, k * 1.6);
-      const lit = inBeam(g, o);
-      if (o.kind === 'galleon') {
-        const a = o.a + Math.PI;
-        gfx.fillStyle(lit ? 0xd9dde4 : 0x7d8796, 1).fillTriangle(p.x + Math.cos(a) * s * 1.4, p.y + Math.sin(a) * s * 1.4, p.x + Math.cos(a + 2.4) * s, p.y + Math.sin(a + 2.4) * s, p.x + Math.cos(a - 2.4) * s, p.y + Math.sin(a - 2.4) * s);
-      } else if (o.kind === 'armor') { // Carapace : losange blindé
-        const pts = [{ x: p.x, y: p.y - s }, { x: p.x + s, y: p.y }, { x: p.x, y: p.y + s }, { x: p.x - s, y: p.y }];
-        gfx.fillStyle(lit ? 0x9aa7b8 : 0x55606f, 1).fillPoints(pts, true);
-        gfx.lineStyle(3, 0xc8d2de, 1).strokePoints(pts, true, true);
-      } else if (o.kind === 'specter') { // Spectre : rond pâle et transparent
-        gfx.fillStyle(0xa8d8ff, lit ? 0.85 : 0.35).fillCircle(p.x, p.y, s);
-        gfx.lineStyle(1.5, 0xa8d8ff, 0.8).strokeCircle(p.x, p.y, s + 3);
-      } else gfx.fillStyle(lit ? 0xffc2a8 : 0xd9785a, 1).fillCircle(p.x, p.y, s);
-      const hpf = Math.max(0, o.hp / o.maxHp);
-      gfx.lineStyle(3, 0xff6b5a, 0.9).beginPath().arc(p.x, p.y, s + 6, -Math.PI / 2, -Math.PI / 2 + hpf * Math.PI * 2).strokePath();
+      const p = this.pos(o), s = o.size * Math.max(0.8, k * 1.6), lit = inBeam(g, o);
+      const a = o.a + Math.PI, ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca; // a = vers le phare
+      const at = (fw, side) => ({ x: p.x + ca * fw * s + px * side * s, y: p.y + sa * fw * s + py * side * s });
+      gfx.lineStyle(2, lit ? 0x12304f : INK.line, 1);
+      if (o.kind === 'galleon' || o.kind === 'skiff') {                                   // coque pointue vers le phare
+        const w = o.kind === 'galleon' ? 0.62 : 0.45, len = o.kind === 'galleon' ? 1.5 : 1.2;
+        const hull = [at(len, 0), at(0.2, w), at(-1, w * 0.8), at(-1, -w * 0.8), at(0.2, -w)];
+        gfx.fillStyle(lit ? INK.lampHot : INK.page, 1).fillPoints(hull, true).strokePoints(hull, true, true);
+        if (o.kind === 'galleon') gfx.lineBetween(at(0.9, 0).x, at(0.9, 0).y, at(-0.7, 0).x, at(-0.7, 0).y); // pont
+      } else if (o.kind === 'armor') {                                                     // Carapace : hexagone à double trait
+        const hex = (r) => Array.from({ length: 6 }, (_, i) => ({ x: p.x + Math.cos(a + i * Math.PI / 3) * r, y: p.y + Math.sin(a + i * Math.PI / 3) * r }));
+        gfx.fillStyle(lit ? INK.lampHot : INK.page, 1).fillPoints(hex(s), true).strokePoints(hex(s), true, true);
+        gfx.lineStyle(1.5, lit ? 0x12304f : INK.line, 0.8).strokePoints(hex(s * 0.62), true, true);
+      } else {                                                                              // Spectre : cercle en pointillés
+        if (lit) gfx.fillStyle(INK.lampHot, 0.9).fillCircle(p.x, p.y, s);
+        for (let i = 0; i < 12; i += 2) gfx.beginPath().arc(p.x, p.y, s, (i / 12) * Math.PI * 2, ((i + 1) / 12) * Math.PI * 2).strokePath();
+      }
+      const hpf = Math.max(0, o.hp / o.maxHp);                                              // vie : arc rouille
+      gfx.lineStyle(2.5, INK.rust, 0.95).beginPath().arc(p.x, p.y, s + 6, -Math.PI / 2, -Math.PI / 2 + hpf * Math.PI * 2).strokePath();
     }
-    // phare + jauge de concentration (dorée, « prête » dès que l'éclair est possible)
-    gfx.fillStyle(0xf4f7fb, 1).fillCircle(cx, cy, 11);
+    // le phare vu de haut : octogone blanc, la lampe au centre ; jauge de concentration autour
+    const oct = Array.from({ length: 8 }, (_, i) => ({ x: cx + Math.cos(i * Math.PI / 4 + Math.PI / 8) * 12, y: cy + Math.sin(i * Math.PI / 4 + Math.PI / 8) * 12 }));
+    gfx.fillStyle(INK.line, 1).fillPoints(oct, true);
+    gfx.fillStyle(INK.lamp, 1).fillCircle(cx, cy, 5);
     if (g.narrow && g.held > 0) {
       const c = Math.min(1, g.held / C.FOCUS_TIME);
-      gfx.lineStyle(4, g.held >= C.FLASH_MIN ? 0xffe27a : 0x8796a8, 1).beginPath().arc(cx, cy, 18, -Math.PI / 2, -Math.PI / 2 + c * Math.PI * 2).strokePath();
+      gfx.lineStyle(4, g.held >= C.FLASH_MIN ? INK.lamp : INK.pale, 1).beginPath().arc(cx, cy, 19, -Math.PI / 2, -Math.PI / 2 + c * Math.PI * 2).strokePath();
     }
     // éclairs en cours : cercle qui s'élargit
     this.fx.clear();
     this.flashes = this.flashes.filter((fl) => (fl.t += dt) < 0.35);
     for (const fl of this.flashes) {
       const r = (C.FLASH_RANGE * k) * (0.3 + fl.t / 0.35 * 0.7);
-      this.fx.lineStyle(6 * (1 - fl.t / 0.35) + 1, 0xfff1b0, (1 - fl.t / 0.35) * (0.5 + 0.5 * fl.charge)).strokeCircle(cx, cy, r);
+      this.fx.lineStyle(6 * (1 - fl.t / 0.35) + 1, INK.lampHot, (1 - fl.t / 0.35) * (0.5 + 0.5 * fl.charge)).strokeCircle(cx, cy, r);
     }
     const playing = this.mode === 'play'; // le HUD n'apparaît qu'en partie (pas derrière l'atelier)
     [this.score, this.runCoins, this.towerHp, this.hint].forEach((t) => t.setVisible(playing));
