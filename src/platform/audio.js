@@ -40,3 +40,17 @@ export function killSound(big, combo = 0) {
 }
 export function hitSound() { tone(110, { type: 'sawtooth', vol: 0.25, dur: 0.4, bend: 0.5 }); noise(0.3, 0.25); }
 export function flashSound(charge) { tone(520 + 400 * charge, { type: 'sine', vol: 0.18 + 0.15 * charge, dur: 0.35, bend: 1.8 }); }
+
+// Bourdonnement pendant la concentration : la note monte avec la charge (180 → 600 Hz).
+let hum = null;
+export function setHum(level) {
+  if (!ctx) return;
+  if (level <= 0) { if (hum) { hum.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03); const h = hum; setTimeout(() => h.o.stop(), 200); hum = null; } return; }
+  if (!hum) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle'; g.gain.value = 0.0001; o.connect(g).connect(master); o.start();
+    hum = { o, g };
+  }
+  hum.o.frequency.setTargetAtTime(180 + 420 * level, ctx.currentTime, 0.05);
+  hum.g.gain.setTargetAtTime(0.05, ctx.currentTime, 0.05);
+}

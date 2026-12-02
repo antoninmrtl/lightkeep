@@ -1,11 +1,11 @@
 // Sauvegarde locale de PHARE : pièces, niveaux d'améliorations, record. try/catch (navigation privée, iframe).
 const KEY = 'phare.save';
-let memory = { coins: 0, levels: {}, best: 0 };
+let memory = { coins: 0, levels: {}, best: 0, pearls: 0, cycleCoins: 0, bestWave: 0 };
 
 export function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && typeof s === 'object') return { coins: Math.max(0, +s.coins || 0), levels: s.levels || {}, best: +s.best || 0 };
+    if (s && typeof s === 'object') return { coins: Math.max(0, +s.coins || 0), levels: s.levels || {}, best: +s.best || 0, pearls: +s.pearls || 0, cycleCoins: +s.cycleCoins || 0, bestWave: +s.bestWave || 0 };
   } catch { /* ignoré */ }
   return { ...memory, levels: { ...memory.levels } };
 }

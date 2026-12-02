@@ -1,10 +1,12 @@
 // Scène de PHARE (rendu gris) : défendre le phare avec la lumière, puis améliorer à l'atelier.
 import { CONFIG } from '../core/config.js';
-import { createGame, step, inBeam, focus } from '../core/rules.js';
-import { UPGRADES, costOf, configWith } from '../core/upgrades.js';
+import { createGame, step, inBeam, focus, chooseBlessing } from '../core/rules.js';
+import { drawBlessings } from '../core/blessings.js';
+import { Cards } from './cards.js';
+import { UPGRADES, costOf, configWith, pearlsFor } from '../core/upgrades.js';
 import { loadSave, writeSave } from '../platform/storage.js';
 import { Shop } from './shop.js';
-import { unlockAudio, killSound, hitSound, flashSound } from '../platform/audio.js';
+import { unlockAudio, killSound, hitSound, flashSound, setHum } from '../platform/audio.js';
 
 const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
 const RES = Math.min(3, window.devicePixelRatio || 1);
@@ -17,7 +19,7 @@ export class PlayScene extends Phaser.Scene {
   create() {
     this.save = loadSave();
     this.mode = 'shop';
-    this.g = createGame(Math.random, configWith(CONFIG, this.save.levels));
+    this.g = createGame(Math.random, configWith(CONFIG, this.save.levels, this.save.pearls));
     this.hold = false;
     this.gfx = this.add.graphics();
     this.fx = this.add.graphics().setDepth(4);
@@ -26,6 +28,7 @@ export class PlayScene extends Phaser.Scene {
     this.towerHp = txt(this, 22).setOrigin(1, 0);
     this.hint = txt(this, 13, '#8796a8', '500').setOrigin(0.5, 0);
     this.shop = new Shop(this);
+    this.cards = new Cards(this);
     this.flashes = [];
 
     this.input.on('pointerdown', (p) => this.onDown(p));
@@ -51,15 +54,33 @@ export class PlayScene extends Phaser.Scene {
     this.towerHp.setPosition(w - 14, 12);
     this.hint.setPosition(w / 2, 16);
     this.shop.layout();
+    this.cards.layout();
   }
 
   onDown(p) {
     unlockAudio();
+    if (this.cards.visible) { // pause entre deux vagues : choisir une carte
+      const i = this.cards.hit(p.x, p.y);
+      if (i >= 0) { chooseBlessing(this.g, this.cards.list[i]); this.cards.hide(); this.hold = false; }
+      return;
+    }
     if (this.mode === 'play') { this.hold = true; return; }
     if (this.time.now < (this.canTapAt || 0)) return;
     const hit = this.shop.hit(p.x, p.y);
     if (hit === 'play') return this.startRun();
+    if (hit === 'maree') return this.maree();
+    if (this.shop.confirm) { this.shop.confirm = false; this.shop.layout(); }
     if (typeof hit === 'number') this.buy(UPGRADES[hit]);
+  }
+
+  /** Marée (prestige) : 2 touchers. Pièces et améliorations à zéro, perles gagnées pour toujours. */
+  maree() {
+    if (!this.shop.confirm) { this.shop.confirm = true; return this.shop.layout(); }
+    const gain = pearlsFor(this.save.cycleCoins || 0);
+    this.save = { ...this.save, coins: 0, levels: {}, cycleCoins: 0, bestWave: 0, pearls: (this.save.pearls || 0) + gain };
+    writeSave(this.save);
+    this.shop.confirm = false;
+    this.shop.show(this.save, `Marée ! +${gain} perle${gain > 1 ? 's' : ''} : tout brûle plus fort et rapporte plus, pour toujours.`);
   }
 
   buy(u) {
@@ -74,7 +95,7 @@ export class PlayScene extends Phaser.Scene {
 
   startRun() {
     if (this.mode === 'play') return;
-    this.g = createGame(Math.random, configWith(CONFIG, this.save.levels));
+    this.g = createGame(Math.random, configWith(CONFIG, this.save.levels, this.save.pearls));
     this.mode = 'play';
     this.hold = false;
     this.shop.hide();
@@ -84,11 +105,14 @@ export class PlayScene extends Phaser.Scene {
     this.mode = 'shop';
     const g = this.g;
     this.save.coins += g.coins;
+    this.save.cycleCoins = (this.save.cycleCoins || 0) + g.coins;
+    this.save.bestWave = Math.max(this.save.bestWave || 0, g.wave);
+    setHum(0);
     const record = g.score > this.save.best;
     if (record) this.save.best = g.score;
     writeSave(this.save);
     this.canTapAt = this.time.now + 600;
-    this.shop.show(this.save, `${record ? 'Nouveau record ! ' : ''}Score ${g.score}, tenu ${Math.round(g.t)} s\n+${g.coins} pièces, ${g.kills} ennemis détruits`);
+    this.shop.show(this.save, `${record ? 'Nouveau record ! ' : ''}Vague ${g.wave}, score ${g.score}\n+${g.coins} pièces, ${g.kills} ennemis détruits`);
   }
 
   pos(o) { return { x: this.cx + Math.cos(o.a) * o.r * this.k, y: this.cy + Math.sin(o.a) * o.r * this.k }; }
@@ -99,10 +123,12 @@ export class PlayScene extends Phaser.Scene {
       for (const ev of step(this.g, dt, this.hold)) {
         if (ev.type === 'kill') this.deathFx(ev.o, ev.coins);
         if (ev.type === 'hit') { this.cameras.main.shake(160, 0.01); this.cameras.main.flash(140, 140, 30, 30); hitSound(); }
-        if (ev.type === 'flash') { this.flashes.push({ t: 0, charge: ev.charge }); this.cameras.main.flash(90, 255, 240, 190); flashSound(ev.charge); }
+        if (ev.type === 'flash') { this.flashes.push({ t: 0, charge: ev.charge }); this.cameras.main.flash(90, 255, 240, 190); flashSound(ev.charge); this.cameras.main.shake(120, 0.002 + 0.006 * ev.charge); }
+        if (ev.type === 'waveEnd') { this.hold = false; setHum(0); this.cards.show(ev.wave, drawBlessings()); }
         if (ev.type === 'over') this.endRun();
       }
     }
+    setHum(this.mode === 'play' && !this.g.paused && this.g.narrow ? (focus(this.g) - 1) / (this.g.cfg.FOCUS_MAX - 1) : 0);
     this.draw(dt);
   }
 
@@ -160,6 +186,13 @@ export class PlayScene extends Phaser.Scene {
       if (o.kind === 'galleon') {
         const a = o.a + Math.PI;
         gfx.fillStyle(lit ? 0xd9dde4 : 0x7d8796, 1).fillTriangle(p.x + Math.cos(a) * s * 1.4, p.y + Math.sin(a) * s * 1.4, p.x + Math.cos(a + 2.4) * s, p.y + Math.sin(a + 2.4) * s, p.x + Math.cos(a - 2.4) * s, p.y + Math.sin(a - 2.4) * s);
+      } else if (o.kind === 'armor') { // Carapace : losange blindé
+        const pts = [{ x: p.x, y: p.y - s }, { x: p.x + s, y: p.y }, { x: p.x, y: p.y + s }, { x: p.x - s, y: p.y }];
+        gfx.fillStyle(lit ? 0x9aa7b8 : 0x55606f, 1).fillPoints(pts, true);
+        gfx.lineStyle(3, 0xc8d2de, 1).strokePoints(pts, true, true);
+      } else if (o.kind === 'specter') { // Spectre : rond pâle et transparent
+        gfx.fillStyle(0xa8d8ff, lit ? 0.85 : 0.35).fillCircle(p.x, p.y, s);
+        gfx.lineStyle(1.5, 0xa8d8ff, 0.8).strokeCircle(p.x, p.y, s + 3);
       } else gfx.fillStyle(lit ? 0xffc2a8 : 0xd9785a, 1).fillCircle(p.x, p.y, s);
       const hpf = Math.max(0, o.hp / o.maxHp);
       gfx.lineStyle(3, 0xff6b5a, 0.9).beginPath().arc(p.x, p.y, s + 6, -Math.PI / 2, -Math.PI / 2 + hpf * Math.PI * 2).strokePath();
@@ -182,6 +215,6 @@ export class PlayScene extends Phaser.Scene {
     this.score.setText(String(g.score));
     this.runCoins.setText(this.mode === 'play' ? `+${g.coins} pièces` : '');
     this.towerHp.setText(`Phare ${Math.max(0, g.hp)}/${C.TOWER_HP}`);
-    this.hint.setText(this.mode === 'play' ? (g.narrow ? (g.held >= C.FLASH_MIN ? 'relâche : éclair !' : 'concentre…') : 'large') : '');
+    this.hint.setText(this.mode === 'play' ? `Vague ${g.wave}\n` + (g.narrow ? (g.held >= C.FLASH_MIN ? 'relâche : éclair !' : 'concentre…') : 'large') : '');
   }
 }

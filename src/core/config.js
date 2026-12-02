@@ -23,4 +23,14 @@ export const CONFIG = {
   HP_GROWTH: 0.015,      // vie des ennemis × (1,015 ^ secondes) : ×2 toutes les ~46 s
   SPEED_GROWTH: 0.004,   // et ils vont un peu plus vite (+0,4 % par seconde)
   TOWER_HP: 3,           // solidité du phare (coups encaissés)
+  // --- contenu ajouté (idées de l'agent game design) ---
+  ARMOR: { hp: 9, speed: 11, coins: 8, points: 25, r: 14, beamMult: 0.15, flashMult: 1.5, share: 0.12, from: 25 }, // Carapace : seul l'éclair la blesse vraiment
+  SPECTER: { hp: 4, speed: 15, coins: 4, points: 15, r: 9, startR: 300, share: 0.15, from: 15 },                   // Spectre : seul le faisceau étroit le touche
+  WAVE_TIME: 25,          // une vague dure 25 s d'apparitions, puis on finit de nettoyer
+  WAVE_CLEAR_MAX: 8,      // au plus 8 s pour nettoyer, ensuite la vague se termine quand même
+  WAVE_SPAWN: 0.88,       // chaque vague, l'intervalle d'apparition × 0,88
+  WAVE_HP: 0.015,         // +1,5 % de vie par vague, en plus de la croissance avec le temps
+  ECHO: 0,                // amélioration Écho : 2e éclair (0,4 / 0,6 / 0,8 des dégâts)…
+  ECHO_DELAY: 0.35,       // …0,35 s après le premier
+  COIN_MULT: 1,
 };

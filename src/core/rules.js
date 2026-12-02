@@ -1,4 +1,4 @@
-// Règles de PHARE (défense incrémentale), sans Phaser : utilisées par le jeu ET la simulation.
+// Règles de PHARE (défense incrémentale, en vagues), sans Phaser : utilisées par le jeu ET la simulation.
 import { CONFIG } from './config.js';
 
 export function makeRng(seed = Date.now()) {
@@ -14,78 +14,112 @@ export function makeRng(seed = Date.now()) {
 
 export function createGame(rng = Math.random, cfg = CONFIG) {
   return {
-    cfg, rng, t: 0, angle: -Math.PI / 2, narrow: false, held: 0, foes: [], nextId: 1, nextSpawn: 1.2,
+    cfg: { ...cfg }, rng, t: 0, angle: -Math.PI / 2, narrow: false, held: 0, foes: [], nextId: 1, nextSpawn: 1.2,
     score: 0, coins: 0, kills: 0, hp: cfg.TOWER_HP, over: false,
+    wave: 1, waveT: 0, paused: false, echo: null,
   };
 }
 
 export const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-/** Concentration actuelle du faisceau étroit : 1 → FOCUS_MAX selon le temps de maintien. */
+/** Concentration du faisceau étroit : 1 → FOCUS_MAX selon le temps de maintien. */
 export const focus = (g) => 1 + (g.cfg.FOCUS_MAX - 1) * Math.min(1, g.held / g.cfg.FOCUS_TIME);
 
-/** Vrai si l'ennemi est dans le faisceau actuel. */
+/** Vrai si l'ennemi est dans le faisceau actuel (le Spectre n'est touché que par l'étroit). */
 export function inBeam(g, o) {
   const { cfg } = g;
   const d = Math.abs(angleDiff(o.a, g.angle));
   if (g.narrow) return d <= cfg.NARROW_HALF + o.size / Math.max(o.r, 1) && o.r >= cfg.NARROW_MIN;
-  return d <= cfg.WIDE_HALF && o.r <= cfg.WIDE_RANGE;
+  return o.kind !== 'specter' && d <= cfg.WIDE_HALF && o.r <= cfg.WIDE_RANGE;
+}
+
+function pickKind(g) {
+  const { cfg, rng } = g;
+  const x = rng();
+  if (g.t >= cfg.ARMOR.from && x < cfg.ARMOR.share) return 'armor';
+  if (g.t >= cfg.SPECTER.from && x < cfg.ARMOR.share + cfg.SPECTER.share) return 'specter';
+  return rng() < cfg.SKIFF_SHARE ? 'skiff' : 'galleon';
 }
 
 function spawn(g) {
   const { cfg, rng } = g;
-  const skiff = rng() < cfg.SKIFF_SHARE;
-  const k = skiff ? cfg.SKIFF : cfg.GALLEON;
-  const hp = k.hp * (1 + cfg.HP_GROWTH) ** g.t; // difficulté exponentielle
-  const o = {
-    id: g.nextId++, kind: skiff ? 'skiff' : 'galleon', a: rng() * Math.PI * 2,
-    r: skiff ? cfg.SKIFF_R_MIN + rng() * (cfg.SKIFF_R_MAX - cfg.SKIFF_R_MIN) : cfg.R_SEA,
-    hp, maxHp: hp, speed: k.speed * (1 + cfg.SPEED_GROWTH * g.t), size: k.r, coins: k.coins, points: k.points,
-  };
+  const kind = pickKind(g);
+  const k = { galleon: cfg.GALLEON, skiff: cfg.SKIFF, armor: cfg.ARMOR, specter: cfg.SPECTER }[kind];
+  const hp = k.hp * (1 + cfg.HP_GROWTH) ** g.t * (1 + cfg.WAVE_HP * (g.wave - 1)); // difficulté exponentielle
+  const r = kind === 'skiff' ? cfg.SKIFF_R_MIN + rng() * (cfg.SKIFF_R_MAX - cfg.SKIFF_R_MIN) : kind === 'specter' ? k.startR : cfg.R_SEA;
+  const o = { id: g.nextId++, kind, a: rng() * Math.PI * 2, r, hp, maxHp: hp, speed: k.speed * (1 + cfg.SPEED_GROWTH * g.t), size: k.r, coins: k.coins, points: k.points };
   g.foes.push(o);
   return o;
 }
 
 function kill(g, o, ev) {
   o.dead = true;
-  const coins = Math.max(1, Math.round(o.coins * (g.cfg.COIN_MULT || 1)));
+  const coins = Math.max(1, Math.round(o.coins * g.cfg.COIN_MULT));
   g.coins += coins; g.score += o.points; g.kills++;
   ev.push({ type: 'kill', o, coins });
+}
+
+/** Éclair circulaire : dégâts × charge à tout ce qui est près du phare (la Carapace y est sensible). */
+function flash(g, charge, ev, mult = 1, echo = false) {
+  const { cfg } = g;
+  ev.push({ type: 'flash', charge, echo });
+  for (const o of g.foes) {
+    if (o.dead || o.r > cfg.FLASH_RANGE) continue;
+    o.hp -= cfg.FLASH_DMG * charge * mult * (o.kind === 'armor' ? cfg.ARMOR.flashMult : 1);
+    if (o.hp <= 0) kill(g, o, ev);
+  }
+}
+
+/** Choix d'une carte bonus pendant la pause entre deux vagues : la partie reprend. */
+export function chooseBlessing(g, b) {
+  b.apply(g.cfg, g);
+  g.paused = false;
+  g.wave++;
+  g.waveT = 0;
+  g.nextSpawn = 1;
 }
 
 /** Avance le temps. `hold` = le joueur maintient (faisceau étroit qui se concentre). */
 export function step(g, dt, hold) {
   const ev = [];
-  if (g.over) return ev;
+  if (g.over || g.paused) return ev;
   const { cfg } = g;
   g.t += dt;
+  g.waveT += dt;
 
-  // relâcher après un maintien assez long : éclair autour du phare
-  if (!hold && g.narrow && g.held >= cfg.FLASH_MIN) {
+  if (!hold && g.narrow && g.held >= cfg.FLASH_MIN) {          // relâcher après un maintien : éclair
     const charge = Math.min(1, g.held / cfg.FOCUS_TIME);
-    ev.push({ type: 'flash', charge });
-    for (const o of g.foes) if (!o.dead && o.r <= cfg.FLASH_RANGE) { o.hp -= cfg.FLASH_DMG * charge; if (o.hp <= 0) kill(g, o, ev); }
+    flash(g, charge, ev);
+    if (cfg.ECHO > 0) g.echo = { t: cfg.ECHO_DELAY, charge };
   }
+  if (g.echo && (g.echo.t -= dt) <= 0) { flash(g, g.echo.charge, ev, cfg.ECHO, true); g.echo = null; } // Écho
   g.held = hold ? g.held + dt : 0;
   g.narrow = !!hold;
   g.angle = (g.angle + dt * (g.narrow ? cfg.NARROW_SPEED : cfg.WIDE_SPEED)) % (Math.PI * 2);
 
-  g.nextSpawn -= dt;
-  if (g.nextSpawn <= 0) {
-    const p = Math.min(1, g.t / cfg.RAMP);
-    g.nextSpawn += cfg.SPAWN_START + (cfg.SPAWN_END - cfg.SPAWN_START) * p;
-    ev.push({ type: 'spawn', o: spawn(g) });
+  if (g.waveT < cfg.WAVE_TIME) {                                  // apparitions pendant la vague
+    g.nextSpawn -= dt;
+    if (g.nextSpawn <= 0) {
+      g.nextSpawn += Math.max(cfg.SPAWN_END, cfg.SPAWN_START * cfg.WAVE_SPAWN ** (g.wave - 1));
+      ev.push({ type: 'spawn', o: spawn(g) });
+    }
   }
 
   const dps = g.narrow ? cfg.NARROW_DPS * focus(g) : cfg.WIDE_DPS;
   for (const o of g.foes) {
     if (o.dead) continue;
     o.r -= o.speed * dt;
-    if (inBeam(g, o)) { o.hp -= dps * dt; o.lit = true; } else o.lit = false;
+    if (inBeam(g, o)) { o.hp -= dps * dt * (o.kind === 'armor' ? cfg.ARMOR.beamMult : 1); o.lit = true; } else o.lit = false;
     if (o.hp <= 0) kill(g, o, ev);
     else if (o.r <= cfg.R_HIT) { o.dead = true; g.hp--; ev.push({ type: 'hit', o }); }
   }
   g.foes = g.foes.filter((o) => !o.dead);
-  if (g.hp <= 0) { g.over = true; ev.push({ type: 'over' }); }
+  if (g.hp <= 0) { g.over = true; ev.push({ type: 'over' }); return ev; }
+
+  // fin de vague : plus d'apparitions et cuve nettoyée (ou trop longue) -> pause et cartes bonus
+  if (g.waveT >= cfg.WAVE_TIME && (g.foes.length === 0 || g.waveT >= cfg.WAVE_TIME + cfg.WAVE_CLEAR_MAX)) {
+    g.paused = true;
+    ev.push({ type: 'waveEnd', wave: g.wave });
+  }
   return ev;
 }

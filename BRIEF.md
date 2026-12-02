@@ -31,3 +31,14 @@ RÉGLER SI : trop dur ou trop facile au début : `src/core/config.js` (SPAWN_STA
 
 ## Résultat
 RÉSULTAT : (à remplir après les parties)
+
+## Contenu ajouté (top 5 de l'agent game design, 2026-12-02)
+1. Carapace (losange blindé) : les faisceaux ne lui font que 15 % des dégâts, l'éclair 150 % → il faut maintenir puis relâcher. Dès 25 s, 12 % des apparitions.
+   Spectre (rond pâle) : naît à 300, immunisé au faisceau large → il faut le faisceau étroit. Dès 15 s, 15 % des apparitions.
+2. Écho (atelier, 40 pièces, max 3) : un 2e éclair 0,35 s après le premier (40 / 60 / 80 % des dégâts).
+3. Vagues de 25 s ; à la fin d'une vague nettoyée : 1 carte bonus parmi 3, valable pour la partie (Lumière vive, Éclair fort, Grand éclair, Vent arrière, Pillage, Œil fixe, Pierre neuve rare). Le score affiché devient la vague atteinte.
+4. Marée (prestige, dès la vague 6) : pièces et améliorations remises à zéro contre des Perles = floor(√(pièces du cycle / 50)) ; chaque perle +4 % dégâts et pièces pour toujours (max ×3). Deux touchers pour confirmer.
+5. Son de concentration qui monte (180 → 600 Hz) et secousse d'éclair selon la charge ; plus effets de destruction (débris, onde, son en série).
+
+Simulation (25 parties, robot qui choisit ses cartes au hasard) : niveau 0 → toujours large vague 1,4 / toujours étroit 1,0 / malin 2,1 ; niveau 6 → 3,1 / 2,6 / 5,9 ; niveau 10 → 3,7 / 2,6 / 7,0. La Marée (vague 6) arrive après quelques parties d'améliorations.
+Plus tard (idées restantes) : boutique de Perles (Reprise, Prisme, Surcharge, départ vague 3), Sirène, Essaim, boss Kraken, succès, défis de partie.
