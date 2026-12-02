@@ -33,6 +33,10 @@ export const CONFIG = {
   ECHO: 0,                // amélioration Écho : 2e éclair (0,4 / 0,6 / 0,8 des dégâts)…
   ECHO_DELAY: 0.35,       // …0,35 s après le premier
   COIN_MULT: 1,
+  MINE: { hp: 3, speed: 12, coins: 3, points: 12, r: 10, share: 0.1, from: 20, hitDmg: 2, blastR: 70, blastDmg: 4 }, // méduse-mine : explose en coulant
+  BUOY_EVERY: 20, BUOY_LIFE: 12, BUOY_NEED: 1.5, BUOY_COINS: 25, // bouée à éclairer : pièces bonus
+  FOG_EVERY: 5, FOG_FIRST: 4, FOG_COINS: 1.25,                 // brouillard aux vagues 4, 9, 14… (+25 % de pièces)
+  TIERS: [10, 20, 35, 50], TIER_BONUS: 0.05,                   // paliers du phare (vague record) : +5 % de dégâts chacun
   COIN_POWER: 0.8,       // pièces = base × (force de l'ennemi)^0,8 : un ennemi 2× plus résistant rapporte ~1,7×
   RUBY_CHANCE: 0.02,     // chance de rubis par ennemi coulé (Carapace : ×3), +0,2 % par vague
   RUBY_WAVE: 0.002,

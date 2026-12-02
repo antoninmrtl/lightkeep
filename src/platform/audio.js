@@ -7,7 +7,7 @@ export function unlockAudio() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ctx = new AC();
-      master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.45; master.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();
   } catch { ctx = null; }
@@ -57,3 +57,8 @@ export function setHum(level) {
 
 /** Rubis : petit carillon cristallin, trois notes qui montent. */
 export function rubySound() { [1320, 1760, 2640].forEach((f, i) => tone(f, { type: 'sine', vol: 0.12, dur: 0.25, bend: 1, delay: i * 0.07 })); }
+
+/** Couper / remettre le son (touche M, enregistré dans la sauvegarde). */
+let muted = false;
+export function setMuted(m) { muted = !!m; if (master) master.gain.value = muted ? 0 : 0.45; }
+export const isMuted = () => muted;

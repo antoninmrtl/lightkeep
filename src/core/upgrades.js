@@ -20,10 +20,13 @@ export const pearlsFor = (cycleCoins) => Math.max(1, Math.floor(Math.sqrt(cycleC
 export const MAREE_WAVE = 6; // la Marée se débloque après avoir atteint la vague 6
 
 /** Config de la partie selon les niveaux achetés { power: 2, ... } et les perles. */
-export function configWith(base, levels = {}, pearls = 0) {
+/** Palier du phare selon la vague record de tous les temps (10, 20, 35, 50). */
+export const tierOf = (bestWaveEver = 0, cfg) => cfg.TIERS.filter((w) => bestWaveEver >= w).length;
+
+export function configWith(base, levels = {}, pearls = 0, tier = 0) {
   const c = { ...base, COIN_MULT: 1 };
   for (const u of UPGRADES) if (levels[u.id]) u.apply(c, levels[u.id]);
-  const m = pearlMult(pearls);
+  const m = pearlMult(pearls) * (1 + c.TIER_BONUS * tier);
   c.WIDE_DPS *= m; c.NARROW_DPS *= m; c.FLASH_DMG *= m; c.COIN_MULT *= m;
   return c;
 }

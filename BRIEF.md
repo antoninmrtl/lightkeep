@@ -44,3 +44,8 @@ RÉSULTAT : (à remplir après les parties)
 
 Simulation (25 parties, robot qui choisit ses cartes au hasard) : niveau 0 → toujours large vague 1,4 / toujours étroit 1,0 / malin 2,1 ; niveau 6 → 3,1 / 2,6 / 5,9 ; niveau 10 → 3,7 / 2,6 / 7,0. La Marée (vague 6) arrive après quelques parties d'améliorations.
 Plus tard (idées restantes) : boutique de Perles (Reprise, Prisme, Surcharge, départ vague 3), Sirène, Essaim, boss Kraken, succès, défis de partie.
+
+## v0.6 (2026-12-02) : version PC + corrections du testeur + contenu
+- PC : atelier en 2 colonnes au-delà de 900 px, tailles ×1 à ×1,45 selon l'écran, journal de bord (ennemis et faiblesses) et chiffres de la partie dans les marges en 16:9, curseur « main » et surbrillance au survol, clavier (Espace maintenir, Entrée jouer, 1-2-3 cartes, M son), clic droit ignoré, faisceau relâché si la fenêtre perd le focus, Espace resté enfoncé ne relance plus.
+- Mobile : fiches qui ne débordent plus (texte coupé avec « … »), boutons ≥ 44 px, Marée à côté de « Jouer », confirmation qui dit ce qu'on perd ; un toucher ailleurs annule sans rien acheter.
+- Contenu (top de l'agent) : méduse-mine (frappe 2 fois, explose en coulant et blesse ses voisins), bouée à éclairer 1,5 s (+pièces), brouillard aux vagues 4, 9, 14… (ennemis visibles seulement dans la lumière, +25 % de pièces), paliers du phare aux vagues record 10/20/35/50 (+5 % de dégâts et une galerie dessinée).

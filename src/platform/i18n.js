@@ -7,7 +7,12 @@ const TEXT = {
     mareeBtn: (n) => `Tide: +${n} pearl${n > 1 ? 's' : ''}`, mareeConfirm: 'Confirm: reset everything?',
     mareeDone: (n) => `Tide! +${n} pearl${n > 1 ? 's' : ''}: your light burns brighter and pays more, forever.`,
     wave: (n) => `Wave ${n}`, waveHeld: (n) => `Wave ${n} held! Pick a bonus`,
-    wide: 'wide', focus: 'focusing…', release: 'release: flash!', lang: 'Français',
+    wide: 'wide', focus: 'focusing…', release: 'release: flash!', lang: 'Français', score: 'Score',
+    mareeConfirm2: (c) => `Confirm: lose ${c} coins and all upgrades (rubies and lens stay)`, cancel: 'Tap anywhere else to cancel',
+    fog: 'Fog: enemies only show in the light (+25 % coins)', buoy: 'Buoy', tier: (n) => `Lighthouse tier ${n}`,
+    journal: 'Ship log', stats: 'This run', coinsMin: 'coins / min', bestFlash: 'best flash', kills: 'sunk',
+    keys: 'Space hold · 1-2-3 cards · Enter play · M sound',
+    foes: { galleon: ['Galleon', 'slow, tough'], skiff: ['Skiff', 'fast, close in'], armor: ['Armor', 'only the flash hurts'], specter: ['Specter', 'narrow beam only'], mine: ['Jelly mine', 'hits twice; flash it to blow up'] },
     upgrades: {
       power: ['Power', 'All beams burn harder'], spin: ['Rotation', 'The wide beam turns faster'],
       reach: ['Reach', 'The wide beam lights further'], flash: ['Flash', 'The release flash hits harder'],
@@ -28,7 +33,12 @@ const TEXT = {
     mareeBtn: (n) => `Marée : +${n} perle${n > 1 ? 's' : ''}`, mareeConfirm: 'Confirmer : tout remettre à zéro ?',
     mareeDone: (n) => `Marée ! +${n} perle${n > 1 ? 's' : ''} : ta lumière brûle plus fort et rapporte plus, pour toujours.`,
     wave: (n) => `Vague ${n}`, waveHeld: (n) => `Vague ${n} tenue ! Choisis un bonus`,
-    wide: 'large', focus: 'concentre…', release: 'relâche : éclair !', lang: 'English',
+    wide: 'large', focus: 'concentre…', release: 'relâche : éclair !', lang: 'English', score: 'Score',
+    mareeConfirm2: (c) => `Confirmer : perdre ${c} pièces et toutes les améliorations (rubis et lentille gardés)`, cancel: 'Touche ailleurs pour annuler',
+    fog: 'Brouillard : les ennemis ne se voient que dans la lumière (+25 % de pièces)', buoy: 'Bouée', tier: (n) => `Palier du phare ${n}`,
+    journal: 'Journal de bord', stats: 'Cette partie', coinsMin: 'pièces / min', bestFlash: 'meilleur éclair', kills: 'coulés',
+    keys: 'Espace maintenir · 1-2-3 cartes · Entrée jouer · M son',
+    foes: { galleon: ['Galion', 'lent, résistant'], skiff: ['Barque', 'rapide, surgit près'], armor: ['Carapace', "seul l'éclair la blesse"], specter: ['Spectre', 'faisceau étroit seulement'], mine: ['Méduse-mine', "frappe 2 fois ; l'éclair la fait sauter"] },
     upgrades: {
       power: ['Puissance', 'Tous les faisceaux brûlent plus fort'], spin: ['Rotation', 'Le faisceau large tourne plus vite'],
       reach: ['Portée', 'Le faisceau large éclaire plus loin'], flash: ['Éclair', "L'éclair au relâcher est plus fort"],
@@ -62,5 +72,6 @@ export function t(key, ...args) {
   const v = TEXT[lang][key] ?? TEXT.en[key];
   return typeof v === 'function' ? v(...args) : v;
 }
+export const foeText = (kind) => TEXT[lang].foes[kind] || [kind, ''];
 export const upgradeText = (id) => TEXT[lang].upgrades[id] || [id, ''];
 export const blessingText = (id) => TEXT[lang].blessings[id] || [id, ''];
