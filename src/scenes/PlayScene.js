@@ -6,6 +6,7 @@ import { Cards } from './cards.js';
 import { UPGRADES, costOf, configWith, pearlsFor } from '../core/upgrades.js';
 import { loadSave, writeSave } from '../platform/storage.js';
 import { Shop } from './shop.js';
+import { VERSION } from '../platform/version.js';
 import { unlockAudio, killSound, hitSound, flashSound, setHum } from '../platform/audio.js';
 
 const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
@@ -29,6 +30,7 @@ export class PlayScene extends Phaser.Scene {
     this.hint = txt(this, 13, '#8796a8', '500').setOrigin(0.5, 0);
     this.shop = new Shop(this);
     this.cards = new Cards(this);
+    this.version = txt(this, 11, '#6f7f93', '500').setOrigin(1, 1).setDepth(40).setText(`v${VERSION}`);
     this.flashes = [];
 
     this.input.on('pointerdown', (p) => this.onDown(p));
@@ -55,6 +57,7 @@ export class PlayScene extends Phaser.Scene {
     this.hint.setPosition(w / 2, 16);
     this.shop.layout();
     this.cards.layout();
+    this.version.setPosition(w - 6, h - 4); // coin bas droit
   }
 
   onDown(p) {
