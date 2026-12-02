@@ -1,1 +1,1 @@
-{ "version": "0.0.1", "configurations": [ { "name": "phare", "runtimeExecutable": "npx", "runtimeArgs": ["-y", "http-server", ".", "-p", "5175", "-c-1"], "port": 5175 } ] }
+{ "version": "0.0.1", "configurations": [ { "name": "lightkeep", "runtimeExecutable": "npx", "runtimeArgs": ["-y", "http-server", ".", "-p", "5175", "-c-1"], "port": 5175 } ] }

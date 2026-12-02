@@ -1,5 +1,5 @@
 // Sauvegarde locale de PHARE : pièces, niveaux d'améliorations, record. try/catch (navigation privée, iframe).
-const KEY = 'phare.save';
+const KEY = 'lightkeep.save';
 let memory = { coins: 0, levels: {}, best: 0, pearls: 0, cycleCoins: 0, bestWave: 0 };
 
 export function loadSave() {

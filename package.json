@@ -1,1 +1,1 @@
-{ "name": "phare", "private": true, "type": "module", "scripts": { "simulate": "node tools/simulate.js" } }
+{ "name": "lightkeep", "private": true, "type": "module", "scripts": { "simulate": "node tools/simulate.js" } }

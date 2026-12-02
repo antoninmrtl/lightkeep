@@ -1,4 +1,6 @@
-# PHARE — brief du prototype 2
+# LIGHTKEEP (ex-PHARE) — brief du prototype 2
+
+Nom choisi par Antonin le 2026-12-02. Noms proches existants : « The Lightkeeper » (Steam, horreur), « Lightkeeper » (jeux de game jam sur itch.io). Sur les portails, ajouter un sous-titre (ex. « Lightkeep: Beam Defense »).
 
 QUESTION :   Défendre le phare en alternant « concentrer » (maintenir) et « éclair » (relâcher), avec des améliorations entre les parties, donne-t-il envie de rejouer ?
 VERBE :      Maintenir / relâcher pendant que le faisceau tourne tout seul.

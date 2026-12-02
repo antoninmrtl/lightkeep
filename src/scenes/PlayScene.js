@@ -1,4 +1,4 @@
-// Scène de PHARE (rendu gris) : défendre le phare avec la lumière, puis améliorer à l'atelier.
+// Scène de LIGHTKEEP (ex-PHARE) (rendu gris) : défendre le phare avec la lumière, puis améliorer à l'atelier.
 import { CONFIG } from '../core/config.js';
 import { createGame, step, inBeam, focus, chooseBlessing } from '../core/rules.js';
 import { drawBlessings } from '../core/blessings.js';
@@ -39,7 +39,7 @@ export class PlayScene extends Phaser.Scene {
     this.scale.on('resize', () => this.layout());
     this.layout();
     this.shop.show(this.save, 'Maintiens : concentre la lumière au loin.\nRelâche : éclair autour du phare.');
-    window.__phare = this; // tests automatiques
+    window.__lightkeep = this; // tests automatiques
   }
 
   layout() {

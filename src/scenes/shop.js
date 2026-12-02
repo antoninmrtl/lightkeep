@@ -35,7 +35,7 @@ export class Shop {
     const cw = Math.min(420, w - 24), x0 = (w - cw) / 2;
     const rowH = Math.max(46, Math.min(58, (h - 290) / UPGRADES.length));
     this.bg.setSize(w, h);
-    this.title.setText('PHARE').setPosition(w / 2, 14);
+    this.title.setText('LIGHTKEEP').setPosition(w / 2, 14);
     this.coins.setText(`${this.save.coins} pièces${this.save.pearls ? `   ${this.save.pearls} perles (×${pearlMult(this.save.pearls).toFixed(2)})` : ''}`).setPosition(w / 2, 56);
     this.summary.setText(this.summaryText || `Record : ${this.save.best}`).setPosition(w / 2, 86);
     const top = 86 + this.summary.height + 14;
