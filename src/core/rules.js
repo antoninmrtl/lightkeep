@@ -15,7 +15,7 @@ export function makeRng(seed = Date.now()) {
 export function createGame(rng = Math.random, cfg = CONFIG) {
   return {
     cfg: { ...cfg }, rng, t: 0, angle: -Math.PI / 2, narrow: false, held: 0, foes: [], nextId: 1, nextSpawn: 1.2,
-    score: 0, coins: 0, kills: 0, hp: cfg.TOWER_HP, over: false,
+    score: 0, coins: 0, rubies: 0, kills: 0, hp: cfg.TOWER_HP, over: false,
     wave: 1, waveT: 0, paused: false, echo: null,
   };
 }
@@ -47,16 +47,20 @@ function spawn(g) {
   const k = { galleon: cfg.GALLEON, skiff: cfg.SKIFF, armor: cfg.ARMOR, specter: cfg.SPECTER }[kind];
   const hp = k.hp * (1 + cfg.HP_GROWTH) ** g.t * (1 + cfg.WAVE_HP * (g.wave - 1)); // difficulté exponentielle
   const r = kind === 'skiff' ? cfg.SKIFF_R_MIN + rng() * (cfg.SKIFF_R_MAX - cfg.SKIFF_R_MIN) : kind === 'specter' ? k.startR : cfg.R_SEA;
-  const o = { id: g.nextId++, kind, a: rng() * Math.PI * 2, r, hp, maxHp: hp, speed: k.speed * (1 + cfg.SPEED_GROWTH * g.t), size: k.r, coins: k.coins, points: k.points };
+  const o = { id: g.nextId++, kind, a: rng() * Math.PI * 2, r, hp, maxHp: hp, baseHp: k.hp, speed: k.speed * (1 + cfg.SPEED_GROWTH * g.t), size: k.r, coins: k.coins, points: k.points };
   g.foes.push(o);
   return o;
 }
 
 function kill(g, o, ev) {
   o.dead = true;
-  const coins = Math.max(1, Math.round(o.coins * g.cfg.COIN_MULT));
-  g.coins += coins; g.score += o.points; g.kills++;
-  ev.push({ type: 'kill', o, coins });
+  const { cfg } = g;
+  const strength = o.maxHp / (o.baseHp || o.maxHp);                                   // ennemi plus fort = plus de pièces
+  const coins = Math.max(1, Math.round(o.coins * strength ** cfg.COIN_POWER * cfg.COIN_MULT));
+  const rubyChance = (cfg.RUBY_CHANCE + cfg.RUBY_WAVE * (g.wave - 1)) * (o.kind === 'armor' ? cfg.RUBY_ARMOR : 1);
+  const ruby = g.rng() < rubyChance;                                                   // rare : un rubis
+  g.coins += coins; g.score += o.points; g.kills++; if (ruby) g.rubies++;
+  ev.push({ type: 'kill', o, coins, ruby });
 }
 
 /** Éclair circulaire : dégâts × charge à tout ce qui est près du phare (la Carapace y est sensible). */

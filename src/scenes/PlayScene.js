@@ -1,18 +1,23 @@
-// Scène de LIGHTKEEP (ex-PHARE) (rendu gris) : défendre le phare avec la lumière, puis améliorer à l'atelier.
+// Scène de LIGHTKEEP : défendre le phare avec la lumière, puis améliorer à l'atelier.
+// Règles dans src/core, décor dans decor.js, icônes dans icons.js, textes dans platform/i18n.js.
 import { CONFIG } from '../core/config.js';
 import { createGame, step, inBeam, focus, chooseBlessing } from '../core/rules.js';
 import { drawBlessings } from '../core/blessings.js';
-import { Cards } from './cards.js';
 import { UPGRADES, costOf, configWith, pearlsFor } from '../core/upgrades.js';
 import { loadSave, writeSave } from '../platform/storage.js';
-import { Shop } from './shop.js';
 import { VERSION } from '../platform/version.js';
-import { unlockAudio, killSound, hitSound, flashSound, setHum } from '../platform/audio.js';
+import { unlockAudio, killSound, hitSound, flashSound, setHum, rubySound } from '../platform/audio.js';
+import { t, toggleLang } from '../platform/i18n.js';
+import { FONT_UI as FONT, FONT_TITLE, C as INK } from './art.js';
+import { Shop } from './shop.js';
+import { Cards } from './cards.js';
+import { Decor } from './decor.js';
+import { drawIcon } from './icons.js';
 
-import { FONT_UI as FONT, C as INK } from './art.js';
 const RES = Math.min(3, window.devicePixelRatio || 1);
 const txt = (scene, size, color = INK.lineCss, weight = '600') =>
   scene.add.text(0, 0, '', { fontFamily: FONT, fontSize: `${size}px`, fontStyle: weight, color, resolution: RES, align: 'center' });
+const backOut = (p) => { const c = 1.7; return 1 + (c + 1) * (p - 1) ** 3 + c * (p - 1) ** 2; };
 
 export class PlayScene extends Phaser.Scene {
   constructor() { super('play'); }
@@ -22,19 +27,22 @@ export class PlayScene extends Phaser.Scene {
     this.mode = 'shop';
     this.g = createGame(Math.random, configWith(CONFIG, this.save.levels, this.save.pearls));
     this.hold = false;
-    this.gfx = this.add.graphics();
-    this.fx = this.add.graphics().setDepth(4);
-    this.seaG = this.add.graphics().setDepth(0);  // la carte : mer et lignes
-    this.beamG = this.add.graphics().setDepth(1); // le faisceau, aplat chaud
-    this.gfx.setDepth(2);                         // ennemis et phare par-dessus
-    this.score = txt(this, 26).setOrigin(0, 0);
-    this.runCoins = txt(this, 15, INK.lampCss).setOrigin(0, 0);
-    this.towerHp = txt(this, 22).setOrigin(1, 0);
-    this.hint = txt(this, 13, INK.paleCss, '600').setOrigin(0.5, 0);
+    this.decor = new Decor(this);                                   // carte plein écran + vie ambiante
+    this.beamG = this.add.graphics().setDepth(1);                   // le faisceau, aplat chaud
+    this.gfx = this.add.graphics().setDepth(2);                     // ennemis, sillages, phare
+    this.fx = this.add.graphics().setDepth(4);                      // éclairs
+    this.hud = this.add.graphics().setDepth(8);                     // icônes du HUD
+    this.score = txt(this, 26).setOrigin(0, 0.5).setDepth(8);
+    this.runCoins = txt(this, 17, INK.lampCss).setOrigin(0, 0.5).setDepth(8);
+    this.runRubies = txt(this, 17, '#E2603F').setOrigin(0, 0.5).setDepth(8);
+    this.towerHp = txt(this, 22).setOrigin(1, 0.5).setDepth(8);
+    this.hint = txt(this, 13, INK.paleCss).setOrigin(0.5, 0).setDepth(8);
+    this.banner = txt(this, 46).setFontFamily(FONT_TITLE).setFontStyle('normal').setOrigin(0.5).setDepth(9).setAlpha(0);
     this.shop = new Shop(this);
     this.cards = new Cards(this);
-    this.version = txt(this, 11, INK.paleCss, '600').setOrigin(1, 1).setDepth(40).setText(`v${VERSION}`);
+    this.version = txt(this, 11, INK.paleCss).setOrigin(1, 1).setDepth(40).setText(`v${VERSION}`);
     this.flashes = [];
+    this.born = new Map(); // id → moment d'apparition (animation « pop » + éclaboussure)
 
     this.input.on('pointerdown', (p) => this.onDown(p));
     this.input.on('pointerup', () => { this.hold = false; });
@@ -43,21 +51,24 @@ export class PlayScene extends Phaser.Scene {
     this.input.keyboard?.on('keyup-SPACE', () => { this.hold = false; });
     this.scale.on('resize', () => this.layout());
     this.layout();
-    this.shop.show(this.save, 'Maintiens : concentre la lumière au loin.\nRelâche : éclair autour du phare.');
+    this.shop.show(this.save, t('intro'));
     window.__lightkeep = this; // tests automatiques
   }
 
   layout() {
     const { width: w, height: h } = this.scale;
-    const hud = 60;
-    this.R = Math.min(w, h - hud - 12) / 2 - 6;
+    const hud = 62;
+    this.R = Math.min(w - 16, h - hud - 16) / 2;
     this.cx = w / 2;
     this.cy = hud + (h - hud) / 2;
     this.k = this.R / CONFIG.R_SEA;
-    this.score.setPosition(14, 10);
-    this.runCoins.setPosition(14, 40);
-    this.towerHp.setPosition(w - 14, 12);
-    this.hint.setPosition(w / 2, 16);
+    this.decor.layout(w, h, this.cx, this.cy, this.R);
+    this.score.setPosition(40, 22);
+    this.runCoins.setPosition(40, 48);
+    this.towerHp.setPosition(w - 14, 22);
+    this.hint.setPosition(w / 2, this.cy + 30); // état du faisceau, juste sous le phare
+    this.banner.setPosition(w / 2, this.cy - this.R * 0.45);
+    this.coinTarget = { x: 24, y: 48 };
     this.shop.layout();
     this.cards.layout();
     this.version.setPosition(w - 6, h - 4); // coin bas droit
@@ -67,7 +78,7 @@ export class PlayScene extends Phaser.Scene {
     unlockAudio();
     if (this.cards.visible) { // pause entre deux vagues : choisir une carte
       const i = this.cards.hit(p.x, p.y);
-      if (i >= 0) { chooseBlessing(this.g, this.cards.list[i]); this.cards.hide(); this.hold = false; }
+      if (i >= 0) { chooseBlessing(this.g, this.cards.list[i]); this.cards.hide(); this.hold = false; this.showBanner(t('wave', this.g.wave)); }
       return;
     }
     if (this.mode === 'play') { this.hold = true; return; }
@@ -75,25 +86,27 @@ export class PlayScene extends Phaser.Scene {
     const hit = this.shop.hit(p.x, p.y);
     if (hit === 'play') return this.startRun();
     if (hit === 'maree') return this.maree();
+    if (hit === 'lang') { toggleLang(); return this.shop.show(this.save, t('intro')); }
     if (this.shop.confirm) { this.shop.confirm = false; this.shop.layout(); }
     if (typeof hit === 'number') this.buy(UPGRADES[hit]);
   }
 
-  /** Marée (prestige) : 2 touchers. Pièces et améliorations à zéro, perles gagnées pour toujours. */
+  /** Marée (prestige) : 2 touchers. Pièces et améliorations à zéro, perles gagnées pour toujours (les rubis restent). */
   maree() {
     if (!this.shop.confirm) { this.shop.confirm = true; return this.shop.layout(); }
     const gain = pearlsFor(this.save.cycleCoins || 0);
-    this.save = { ...this.save, coins: 0, levels: {}, cycleCoins: 0, bestWave: 0, pearls: (this.save.pearls || 0) + gain };
+    this.save = { ...this.save, coins: 0, levels: { lens: this.save.levels.lens || 0 }, cycleCoins: 0, bestWave: 0, pearls: (this.save.pearls || 0) + gain };
     writeSave(this.save);
     this.shop.confirm = false;
-    this.shop.show(this.save, `Marée ! +${gain} perle${gain > 1 ? 's' : ''} : tout brûle plus fort et rapporte plus, pour toujours.`);
+    this.shop.show(this.save, t('mareeDone', gain));
   }
 
   buy(u) {
     const lv = this.save.levels[u.id] || 0;
     const cost = costOf(u, lv);
-    if (lv >= u.max || this.save.coins < cost) return;
-    this.save.coins -= cost;
+    const field = u.currency === 'ruby' ? 'rubies' : 'coins';
+    if (lv >= u.max || (this.save[field] || 0) < cost) return;
+    this.save[field] -= cost;
     this.save.levels[u.id] = lv + 1;
     writeSave(this.save);
     this.shop.layout();
@@ -102,15 +115,18 @@ export class PlayScene extends Phaser.Scene {
   startRun() {
     if (this.mode === 'play') return;
     this.g = createGame(Math.random, configWith(CONFIG, this.save.levels, this.save.pearls));
+    this.born.clear();
     this.mode = 'play';
     this.hold = false;
     this.shop.hide();
+    this.showBanner(t('wave', 1));
   }
 
   endRun() {
     this.mode = 'shop';
     const g = this.g;
     this.save.coins += g.coins;
+    this.save.rubies = (this.save.rubies || 0) + g.rubies;
     this.save.cycleCoins = (this.save.cycleCoins || 0) + g.coins;
     this.save.bestWave = Math.max(this.save.bestWave || 0, g.wave);
     setHum(0);
@@ -118,7 +134,15 @@ export class PlayScene extends Phaser.Scene {
     if (record) this.save.best = g.score;
     writeSave(this.save);
     this.canTapAt = this.time.now + 600;
-    this.shop.show(this.save, `${record ? 'Nouveau record ! ' : ''}Vague ${g.wave}, score ${g.score}\n+${g.coins} pièces, ${g.kills} ennemis détruits`);
+    this.shop.show(this.save, t('summary', record, g.wave, g.score, g.coins, g.kills));
+  }
+
+  /** Grande annonce au début de chaque vague : grossit, reste, s'efface. */
+  showBanner(text) {
+    this.tweens.killTweensOf(this.banner);
+    this.banner.setText(text).setAlpha(0).setScale(0.6);
+    this.tweens.add({ targets: this.banner, alpha: 1, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: this.banner, alpha: 0, delay: 1000, duration: 400 });
   }
 
   pos(o) { return { x: this.cx + Math.cos(o.a) * o.r * this.k, y: this.cy + Math.sin(o.a) * o.r * this.k }; }
@@ -127,7 +151,8 @@ export class PlayScene extends Phaser.Scene {
     const dt = Math.min(deltaMs / 1000, 0.05);
     if (this.mode === 'play') {
       for (const ev of step(this.g, dt, this.hold)) {
-        if (ev.type === 'kill') this.deathFx(ev.o, ev.coins);
+        if (ev.type === 'spawn') this.spawnFx(ev.o);
+        if (ev.type === 'kill') this.deathFx(ev.o, ev.coins, ev.ruby);
         if (ev.type === 'hit') { this.cameras.main.shake(160, 0.01); this.cameras.main.flash(140, 140, 30, 30); hitSound(); }
         if (ev.type === 'flash') { this.flashes.push({ t: 0, charge: ev.charge }); this.cameras.main.flash(90, 255, 240, 190); flashSound(ev.charge); this.cameras.main.shake(120, 0.002 + 0.006 * ev.charge); }
         if (ev.type === 'waveEnd') { this.hold = false; setHum(0); this.cards.show(ev.wave, drawBlessings()); }
@@ -135,12 +160,21 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     setHum(this.mode === 'play' && !this.g.paused && this.g.narrow ? (focus(this.g) - 1) / (this.g.cfg.FOCUS_MAX - 1) : 0);
+    this.decor.update(dt);
     this.draw(dt);
   }
 
-  /** Destruction d'un ennemi : flash blanc, onde, débris à sa couleur ; galion = morceaux de coque + secousse. */
-  deathFx(o, coins) {
-    const p = this.pos(o), big = o.kind === 'galleon';
+  /** Apparition : éclaboussure en cercle, l'ennemi grossit d'un coup (« pop »). */
+  spawnFx(o) {
+    this.born.set(o.id, this.time.now);
+    const p = this.pos(o);
+    const ring = this.add.circle(p.x, p.y, 4).setStrokeStyle(2, INK.line, 0.9).setDepth(3);
+    this.tweens.add({ targets: ring, scale: 5, alpha: 0, duration: 450, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  }
+
+  /** Destruction : flash blanc, onde, débris ; pièces (et parfois un rubis) qui s'envolent vers le compteur. */
+  deathFx(o, coins, ruby) {
+    const p = this.pos(o), big = o.kind === 'galleon' || o.kind === 'armor';
     const col = INK.line, s = o.size * Math.max(0.8, this.k * 1.6);
     this.combo = this.time.now - (this.lastKill || 0) < 600 ? (this.combo || 0) + 1 : 0; // série rapide
     this.lastKill = this.time.now;
@@ -159,43 +193,62 @@ export class PlayScene extends Phaser.Scene {
     }
     if (big) this.cameras.main.shake(90, 0.004);
     this.floatText(p, `+${coins}`);
+    // pièces qui volent jusqu'au compteur (1 à 4 selon la valeur)
+    for (let i = 0; i < Math.min(4, 1 + Math.floor(coins / 4)); i++) this.flyToHud(p, INK.lamp, 4, i * 60, () => this.tweens.add({ targets: this.runCoins, scale: { from: 1.3, to: 1 }, duration: 160 }));
+    if (ruby) { // rare : un rubis
+      rubySound();
+      const gem = this.add.graphics().setDepth(7);
+      drawIcon(gem, 'ruby', 0, 0, 18, INK.rust, 2.5);
+      gem.setPosition(p.x, p.y).setScale(0.2);
+      this.tweens.add({ targets: gem, scale: 1.6, duration: 260, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: gem, x: 24, y: 76, scale: 0.8, delay: 520, duration: 520, ease: 'Cubic.easeIn', onComplete: () => gem.destroy() });
+      this.floatText({ x: p.x, y: p.y - 22 }, t('rubies'), '#E2603F');
+    }
   }
 
-  floatText(p, s) {
-    const t = txt(this, 17, INK.lampCss).setOrigin(0.5).setPosition(p.x, p.y).setDepth(5);
-    this.tweens.add({ targets: t, y: p.y - 26, alpha: 0, duration: 650, onComplete: () => t.destroy() });
+  flyToHud(p, color, r, delay, done) {
+    const c = this.add.circle(p.x, p.y, r, color).setStrokeStyle(1.5, 0x12304f, 1).setDepth(7);
+    this.tweens.add({ targets: c, x: this.coinTarget.x, y: this.coinTarget.y, delay, duration: 520, ease: 'Cubic.easeIn', onComplete: () => { c.destroy(); done?.(); } });
+  }
+
+  floatText(p, s, color = INK.lampCss) {
+    const tx = txt(this, 17, color).setOrigin(0.5).setPosition(p.x, p.y).setDepth(6);
+    this.tweens.add({ targets: tx, y: p.y - 26, alpha: 0, duration: 650, onComplete: () => tx.destroy() });
   }
 
   beamPoly(a, half, r0, r1) {
     const pts = [], n = 18;
-    for (let i = 0; i <= n; i++) { const t = a - half + (2 * half * i) / n; pts.push({ x: this.cx + Math.cos(t) * r1, y: this.cy + Math.sin(t) * r1 }); }
+    for (let i = 0; i <= n; i++) { const tt = a - half + (2 * half * i) / n; pts.push({ x: this.cx + Math.cos(tt) * r1, y: this.cy + Math.sin(tt) * r1 }); }
     if (r0 <= 0) pts.push({ x: this.cx, y: this.cy });
-    else for (let i = n; i >= 0; i--) { const t = a - half + (2 * half * i) / n; pts.push({ x: this.cx + Math.cos(t) * r0, y: this.cy + Math.sin(t) * r0 }); }
+    else for (let i = n; i >= 0; i--) { const tt = a - half + (2 * half * i) / n; pts.push({ x: this.cx + Math.cos(tt) * r0, y: this.cy + Math.sin(tt) * r0 }); }
     return pts;
   }
 
   draw(dt) {
     const { g, gfx, cx, cy, k } = this;
-    const C = g.cfg;
+    const C = g.cfg, now = this.time.now;
     gfx.clear();
-    this.seaG.clear();
-    this.seaG.fillStyle(INK.sea, 1).fillCircle(cx, cy, this.R);                               // la mer, sur la carte
-    this.seaG.lineStyle(1, INK.pale, 0.22);                                                     // lignes de profondeur
-    for (const f of [0.28, 0.5, 0.72]) gfx.strokeCircle(cx, cy, this.R * f);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; this.seaG.lineBetween(cx + Math.cos(a) * 16, cy + Math.sin(a) * 16, cx + Math.cos(a) * this.R, cy + Math.sin(a) * this.R); }
-    this.seaG.lineStyle(2, INK.line, 0.9).strokeCircle(cx, cy, this.R);                         // bord de la carte
-    this.seaG.lineStyle(1, INK.pale, 0.5);                                                       // portée de l'éclair, en pointillés
+    // portée de l'éclair, en pointillés (rappel discret)
+    gfx.lineStyle(1, INK.pale, 0.45);
     for (let i = 0; i < 36; i += 2) gfx.beginPath().arc(cx, cy, C.FLASH_RANGE * k, (i / 36) * Math.PI * 2, ((i + 1) / 36) * Math.PI * 2).strokePath();
     // faisceau : jaune lampe, plus clair et plus dense quand il se concentre
     const f = g.narrow ? focus(g) : 1, fz = (f - 1) / Math.max(0.001, C.FOCUS_MAX - 1);
     const pts = g.narrow ? this.beamPoly(g.angle, C.NARROW_HALF, C.NARROW_MIN * k, this.R) : this.beamPoly(g.angle, C.WIDE_HALF, 0, C.WIDE_RANGE * k);
     const col = g.narrow ? Phaser.Display.Color.GetColor(255, Math.round(201 + 32 * fz), Math.round(74 + 94 * fz)) : INK.lamp;
     this.beamG.clear().fillStyle(col, this.mode === 'play' ? 0.8 + 0.15 * fz : 0.25).fillPoints(pts, true);
-    // ennemis : silhouettes au trait blanc ; éclairés, ils se « réchauffent »
+    // ennemis : silhouettes au trait blanc, sillage derrière ; éclairés, ils se « réchauffent »
     for (const o of g.foes) {
-      const p = this.pos(o), s = o.size * Math.max(0.8, k * 1.6), lit = inBeam(g, o);
+      const p = this.pos(o), lit = inBeam(g, o);
+      const age = (now - (this.born.get(o.id) ?? now - 1000)) / 260;
+      const s = o.size * Math.max(0.8, k * 1.6) * (age < 1 ? Math.max(0.05, backOut(age)) : 1); // pop d'apparition
       const a = o.a + Math.PI, ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca; // a = vers le phare
       const at = (fw, side) => ({ x: p.x + ca * fw * s + px * side * s, y: p.y + sa * fw * s + py * side * s });
+      if (o.kind !== 'specter') { // sillage : deux traits qui s'écartent derrière la poupe
+        gfx.lineStyle(1.2, INK.line, 0.35);
+        const w0 = Math.sin(now / 180 + o.id) * 0.15;
+        gfx.lineBetween(at(-1.1, 0.3).x, at(-1.1, 0.3).y, at(-2.4, 0.8 + w0).x, at(-2.4, 0.8 + w0).y);
+        gfx.lineBetween(at(-1.1, -0.3).x, at(-1.1, -0.3).y, at(-2.4, -0.8 - w0).x, at(-2.4, -0.8 - w0).y);
+      }
       gfx.lineStyle(2, lit ? 0x12304f : INK.line, 1);
       if (o.kind === 'galleon' || o.kind === 'skiff') {                                   // coque pointue vers le phare
         const w = o.kind === 'galleon' ? 0.62 : 0.45, len = o.kind === 'galleon' ? 1.5 : 1.2;
@@ -206,20 +259,23 @@ export class PlayScene extends Phaser.Scene {
         const hex = (r) => Array.from({ length: 6 }, (_, i) => ({ x: p.x + Math.cos(a + i * Math.PI / 3) * r, y: p.y + Math.sin(a + i * Math.PI / 3) * r }));
         gfx.fillStyle(lit ? INK.lampHot : INK.page, 1).fillPoints(hex(s), true).strokePoints(hex(s), true, true);
         gfx.lineStyle(1.5, lit ? 0x12304f : INK.line, 0.8).strokePoints(hex(s * 0.62), true, true);
-      } else {                                                                              // Spectre : cercle en pointillés
-        if (lit) gfx.fillStyle(INK.lampHot, 0.9).fillCircle(p.x, p.y, s);
-        for (let i = 0; i < 12; i += 2) gfx.beginPath().arc(p.x, p.y, s, (i / 12) * Math.PI * 2, ((i + 1) / 12) * Math.PI * 2).strokePath();
+      } else {                                                                              // Spectre : cercle en pointillés qui flotte
+        const bob = Math.sin(now / 300 + o.id) * 2;
+        if (lit) gfx.fillStyle(INK.lampHot, 0.9).fillCircle(p.x, p.y + bob, s);
+        for (let i = 0; i < 12; i += 2) gfx.beginPath().arc(p.x, p.y + bob, s, (i / 12) * Math.PI * 2 + now / 900, ((i + 1) / 12) * Math.PI * 2 + now / 900).strokePath();
       }
       const hpf = Math.max(0, o.hp / o.maxHp);                                              // vie : arc rouille
       gfx.lineStyle(2.5, INK.rust, 0.95).beginPath().arc(p.x, p.y, s + 6, -Math.PI / 2, -Math.PI / 2 + hpf * Math.PI * 2).strokePath();
     }
-    // le phare vu de haut : octogone blanc, la lampe au centre ; jauge de concentration autour
+    // le phare vu de haut : îlot, octogone blanc, lampe qui scintille ; jauge de concentration autour
+    gfx.fillStyle(INK.sea, 1).fillCircle(cx, cy, 20);
+    gfx.lineStyle(1.5, INK.line, 0.7).strokeCircle(cx, cy, 20);
     const oct = Array.from({ length: 8 }, (_, i) => ({ x: cx + Math.cos(i * Math.PI / 4 + Math.PI / 8) * 12, y: cy + Math.sin(i * Math.PI / 4 + Math.PI / 8) * 12 }));
     gfx.fillStyle(INK.line, 1).fillPoints(oct, true);
-    gfx.fillStyle(INK.lamp, 1).fillCircle(cx, cy, 5);
+    gfx.fillStyle(INK.lamp, 1).fillCircle(cx, cy, 5 + Math.sin(now / 160) * 0.8);
     if (g.narrow && g.held > 0) {
       const c = Math.min(1, g.held / C.FOCUS_TIME);
-      gfx.lineStyle(4, g.held >= C.FLASH_MIN ? INK.lamp : INK.pale, 1).beginPath().arc(cx, cy, 19, -Math.PI / 2, -Math.PI / 2 + c * Math.PI * 2).strokePath();
+      gfx.lineStyle(4, g.held >= C.FLASH_MIN ? INK.lamp : INK.pale, 1).beginPath().arc(cx, cy, 24, -Math.PI / 2, -Math.PI / 2 + c * Math.PI * 2).strokePath();
     }
     // éclairs en cours : cercle qui s'élargit
     this.fx.clear();
@@ -228,11 +284,19 @@ export class PlayScene extends Phaser.Scene {
       const r = (C.FLASH_RANGE * k) * (0.3 + fl.t / 0.35 * 0.7);
       this.fx.lineStyle(6 * (1 - fl.t / 0.35) + 1, INK.lampHot, (1 - fl.t / 0.35) * (0.5 + 0.5 * fl.charge)).strokeCircle(cx, cy, r);
     }
-    const playing = this.mode === 'play'; // le HUD n'apparaît qu'en partie (pas derrière l'atelier)
-    [this.score, this.runCoins, this.towerHp, this.hint].forEach((t) => t.setVisible(playing));
-    this.score.setText(String(g.score));
-    this.runCoins.setText(this.mode === 'play' ? `+${g.coins} pièces` : '');
-    this.towerHp.setText(`Phare ${Math.max(0, g.hp)}/${C.TOWER_HP}`);
-    this.hint.setText(this.mode === 'play' ? `Vague ${g.wave}\n` + (g.narrow ? (g.held >= C.FLASH_MIN ? 'relâche : éclair !' : 'concentre…') : 'large') : '');
+    // HUD : icônes dessinées (vague, pièce, rubis, phare) + chiffres
+    const playing = this.mode === 'play';
+    [this.score, this.runCoins, this.runRubies, this.towerHp, this.hint].forEach((o) => o.setVisible(playing));
+    this.hud.clear();
+    if (!playing) return;
+    drawIcon(this.hud, 'wave', 22, 22, 18, INK.line);
+    drawIcon(this.hud, 'coin', 22, 48, 16, INK.lamp);
+    this.score.setText(t('wave', g.wave) + '   ' + g.score);
+    this.runCoins.setText(String(g.coins));
+    this.runRubies.setVisible(g.rubies > 0).setText(String(g.rubies)).setPosition(40 + this.runCoins.width + 30, 48);
+    if (g.rubies > 0) drawIcon(this.hud, 'ruby', 40 + this.runCoins.width + 18, 48, 14, INK.rust);
+    this.towerHp.setText(`${Math.max(0, g.hp)}/${C.TOWER_HP}`);
+    drawIcon(this.hud, 'tower', this.scale.width - 26 - this.towerHp.width, 22, 20, INK.line);
+    this.hint.setText(g.narrow ? (g.held >= C.FLASH_MIN ? t('release') : t('focus')) : t('wide'));
   }
 }

@@ -33,4 +33,8 @@ export const CONFIG = {
   ECHO: 0,                // amélioration Écho : 2e éclair (0,4 / 0,6 / 0,8 des dégâts)…
   ECHO_DELAY: 0.35,       // …0,35 s après le premier
   COIN_MULT: 1,
+  COIN_POWER: 0.8,       // pièces = base × (force de l'ennemi)^0,8 : un ennemi 2× plus résistant rapporte ~1,7×
+  RUBY_CHANCE: 0.02,     // chance de rubis par ennemi coulé (Carapace : ×3), +0,2 % par vague
+  RUBY_WAVE: 0.002,
+  RUBY_ARMOR: 3,
 };

@@ -54,3 +54,6 @@ export function setHum(level) {
   hum.o.frequency.setTargetAtTime(180 + 420 * level, ctx.currentTime, 0.05);
   hum.g.gain.setTargetAtTime(0.05, ctx.currentTime, 0.05);
 }
+
+/** Rubis : petit carillon cristallin, trois notes qui montent. */
+export function rubySound() { [1320, 1760, 2640].forEach((f, i) => tone(f, { type: 'sine', vol: 0.12, dur: 0.25, bend: 1, delay: i * 0.07 })); }
