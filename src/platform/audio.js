@@ -62,3 +62,8 @@ export function rubySound() { [1320, 1760, 2640].forEach((f, i) => tone(f, { typ
 let muted = false;
 export function setMuted(m) { muted = !!m; if (master) master.gain.value = muted ? 0 : 0.45; }
 export const isMuted = () => muted;
+
+/** Onglet caché : le son s'arrête (règle des portails) ; il reprend au retour. */
+export function pauseAudio(hidden) {
+  try { if (!ctx) return; if (hidden) ctx.suspend(); else ctx.resume(); } catch { /* ignoré */ }
+}

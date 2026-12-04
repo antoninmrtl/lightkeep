@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lightkeep cover</title>
+<!-- Affiche du jeu pour les portails. Usage : covers.html?w=1920&h=1080 (photographiée par tools/make-covers.mjs). -->
+<style>
+  @font-face { font-family: "IM Fell English"; src: url(../assets/fonts/im-fell-english-latin-400-normal.woff2) format('woff2'); }
+  html, body { margin: 0; background: #173B63; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 1920, H = +q.get('h') || 1080;
+const cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const c = cv.getContext('2d');
+const PAGE = '#173B63', SEA = '#1E4A78', LINE = '#E6EEF5', PALE = '#9DB6CF', LAMP = '#FFC94A', HOT = '#FFE9A8', RUST = '#E2603F', INK = '#12304F';
+let seed = 11; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const S = Math.min(W, H) / 1000;           // échelle commune
+const land = W / H > 1.3, port = H / W > 1.2;
+
+function chart() {
+  c.fillStyle = PAGE; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(157,182,207,.16)'; c.lineWidth = 1.5 * S;
+  const st = 120 * S;
+  for (let x = 0; x < W; x += st) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+  for (let y = 0; y < H; y += st) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+  c.fillStyle = 'rgba(157,182,207,.45)'; c.font = `${18 * S}px Georgia`; c.textAlign = 'center';
+  for (let i = 0; i < 40; i++) c.fillText(String(Math.round(4 + rnd() * 60)), rnd() * W, rnd() * H);
+  c.strokeStyle = 'rgba(157,182,207,.35)'; c.lineWidth = 2 * S; // vaguelettes
+  for (let i = 0; i < 30; i++) { const x = rnd() * W, y = rnd() * H, r = (10 + rnd() * 12) * S; c.beginPath(); c.arc(x, y, r, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); }
+}
+
+function beam(x, y, a, len, half) {
+  c.fillStyle = LAMP; c.globalAlpha = 0.92;
+  c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a - half) * len, y + Math.sin(a - half) * len); c.lineTo(x + Math.cos(a + half) * len, y + Math.sin(a + half) * len); c.closePath(); c.fill();
+  c.globalAlpha = 1;
+}
+
+function lighthouse(x, y, h) { // vu de profil, posé sur un rocher ; (x, y) = pied de la tour
+  const w0 = h * 0.2, w1 = h * 0.13;
+  c.lineJoin = 'round';
+  c.fillStyle = SEA; c.strokeStyle = LINE; c.lineWidth = 4 * S; // rocher
+  c.beginPath(); c.moveTo(x - h * 0.42, y + h * 0.14); c.quadraticCurveTo(x - h * 0.3, y - h * 0.04, x - w0 * 0.8, y); c.lineTo(x + w0 * 0.8, y); c.quadraticCurveTo(x + h * 0.3, y - h * 0.02, x + h * 0.44, y + h * 0.14); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = LINE; c.strokeStyle = INK; c.lineWidth = 3 * S; // tour
+  c.beginPath(); c.moveTo(x - w0, y); c.lineTo(x - w1, y - h * 0.72); c.lineTo(x + w1, y - h * 0.72); c.lineTo(x + w0, y); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = RUST; // bandes
+  for (const f of [0.22, 0.48]) { const yy = y - h * f, ww = w0 + (w1 - w0) * f; c.fillRect(x - ww, yy - h * 0.06, ww * 2, h * 0.11); }
+  c.fillStyle = LINE; c.fillRect(x - w1 * 1.45, y - h * 0.76, w1 * 2.9, h * 0.04); c.strokeRect(x - w1 * 1.45, y - h * 0.76, w1 * 2.9, h * 0.04); // galerie
+  c.fillStyle = HOT; c.fillRect(x - w1 * 0.9, y - h * 0.9, w1 * 1.8, h * 0.14); c.strokeRect(x - w1 * 0.9, y - h * 0.9, w1 * 1.8, h * 0.14); // lanterne
+  c.fillStyle = INK; c.beginPath(); c.moveTo(x - w1 * 1.1, y - h * 0.9); c.lineTo(x, y - h); c.lineTo(x + w1 * 1.1, y - h * 0.9); c.closePath(); c.fill();
+  return { lx: x, ly: y - h * 0.83 };
+}
+
+function galleon(x, y, s, lit, flip = 1) { // navire fantôme de profil
+  c.save(); c.translate(x, y); c.scale(flip, 1);
+  c.lineJoin = 'round'; c.lineWidth = 4 * S;
+  c.strokeStyle = lit ? INK : LINE; c.fillStyle = lit ? HOT : PAGE;
+  c.beginPath(); c.moveTo(-s, -s * 0.1); c.lineTo(s * 1.1, -s * 0.25); c.quadraticCurveTo(s * 0.8, s * 0.35, -s * 0.7, s * 0.3); c.closePath(); c.fill(); c.stroke(); // coque
+  for (const mx of [-0.35, 0.3]) { // mâts + voiles déchirées
+    c.beginPath(); c.moveTo(s * mx, -s * 0.15); c.lineTo(s * mx, -s * 1.15); c.stroke();
+    c.beginPath(); c.moveTo(s * (mx - 0.32), -s * 1.0); c.quadraticCurveTo(s * (mx + 0.05), -s * 0.75, s * (mx - 0.3), -s * 0.32); c.lineTo(s * (mx + 0.3), -s * 0.36); c.lineTo(s * (mx + 0.26), -s * 0.62); c.lineTo(s * (mx + 0.32), -s * 0.98); c.closePath(); c.fill(); c.stroke();
+  }
+  c.restore();
+}
+
+function title(x, y, size, align = 'center') {
+  c.font = `${size}px "IM Fell English"`; c.textAlign = align; c.textBaseline = 'alphabetic';
+  c.fillStyle = INK; c.fillText('Lightkeep', x + size * 0.04, y + size * 0.04); // ombre décalée façon impression
+  c.fillStyle = LINE; c.fillText('Lightkeep', x, y);
+}
+
+document.fonts.load('80px "IM Fell English"').then(() => {
+  chart();
+  if (land) {
+    const L = lighthouse(W * 0.2, H * 0.92, H * 0.78);
+    const tx = W * 0.72, ty = H * 0.62;
+    beam(L.lx, L.ly, Math.atan2(ty - L.ly, tx - L.lx), W * 0.75, 0.16);
+    galleon(W * 0.86, H * 0.35, 70 * S, false, -1);
+    galleon(tx, ty, 150 * S, true, -1);
+    title(W * 0.62, H * 0.24, 190 * S);
+  } else if (port) {
+    const L = lighthouse(W * 0.3, H * 0.95, H * 0.5);
+    const tx = W * 0.68, ty = H * 0.42;
+    beam(L.lx, L.ly, Math.atan2(ty - L.ly, tx - L.lx), H * 0.8, 0.2);
+    galleon(tx, ty, 170 * S, true, -1);
+    galleon(W * 0.25, H * 0.3, 70 * S, false, 1);
+    title(W / 2, H * 0.14, 170 * S);
+  } else {
+    const L = lighthouse(W * 0.24, H * 0.95, H * 0.62);
+    const tx = W * 0.7, ty = H * 0.55;
+    beam(L.lx, L.ly, Math.atan2(ty - L.ly, tx - L.lx), W * 0.9, 0.18);
+    galleon(tx, ty, 130 * S, true, -1);
+    title(W / 2, H * 0.17, 170 * S);
+  }
+  document.title = 'ready';
+});
+</script>
+</body>
+</html>

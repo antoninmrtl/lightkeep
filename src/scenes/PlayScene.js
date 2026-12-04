@@ -6,7 +6,8 @@ import { drawBlessings } from '../core/blessings.js';
 import { UPGRADES, costOf, configWith, pearlsFor, tierOf } from '../core/upgrades.js';
 import { loadSave, writeSave } from '../platform/storage.js';
 import { VERSION } from '../platform/version.js';
-import { unlockAudio, killSound, hitSound, flashSound, setHum, rubySound, setMuted } from '../platform/audio.js';
+import { unlockAudio, killSound, hitSound, flashSound, setHum, rubySound, setMuted, pauseAudio } from '../platform/audio.js';
+import { OWN_HOST } from '../platform/host.js';
 import { t, toggleLang } from '../platform/i18n.js';
 import { FONT_UI as FONT, FONT_TITLE, C as INK } from './art.js';
 import { Shop } from './shop.js';
@@ -43,7 +44,7 @@ export class PlayScene extends Phaser.Scene {
     this.banner = txt(this, 46).setFontFamily(FONT_TITLE).setFontStyle('normal').setOrigin(0.5).setDepth(9).setAlpha(0);
     this.shop = new Shop(this);
     this.cards = new Cards(this);
-    this.version = txt(this, 11, INK.paleCss).setOrigin(1, 1).setDepth(40).setText(`v${VERSION}`);
+    this.version = txt(this, 11, INK.paleCss).setOrigin(1, 1).setDepth(40).setText(`v${VERSION}`).setVisible(OWN_HOST); // pas sur les portails
     this.flashes = [];
     this.born = new Map(); // id → moment d'apparition (animation « pop » + éclaboussure)
 
@@ -55,7 +56,7 @@ export class PlayScene extends Phaser.Scene {
     this.input.on('pointerupoutside', up);
     const release = () => { this.hold = false; this.spaceDown = false; };
     window.addEventListener('blur', release);
-    document.addEventListener('visibilitychange', release);
+    document.addEventListener('visibilitychange', () => { release(); pauseAudio(document.hidden); });
     const kb = this.input.keyboard;
     kb?.on('keydown-SPACE', (e) => {
       unlockAudio();
@@ -70,7 +71,8 @@ export class PlayScene extends Phaser.Scene {
     this.scale.on('resize', () => this.layout());
     this.layout();
     this.shop.show(this.save, t('intro'));
-    window.__lightkeep = this; // tests automatiques
+    if (OWN_HOST) window.__lightkeep = this; // tests automatiques (jamais sur un portail)
+    document.getElementById('loading')?.remove();
   }
 
   layout() {
